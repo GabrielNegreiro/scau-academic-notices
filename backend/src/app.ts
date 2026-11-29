@@ -5,9 +5,10 @@ import { getCorsOptions } from './config/cors.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
 import type { AuthRepository } from './modules/auth/auth.repository.js';
+import type { AvisosRepository } from './modules/avisos/avisos.repository.js';
 import { createApiRouter } from './routes.js';
 
-export function createApp(authRepository?: AuthRepository) {
+export function createApp(authRepository?: AuthRepository, avisosRepository?: AvisosRepository) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -15,7 +16,7 @@ export function createApp(authRepository?: AuthRepository) {
   app.use(cors(getCorsOptions()));
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api', createApiRouter(authRepository));
+  app.use('/api', createApiRouter(authRepository, avisosRepository));
 
   app.use(notFound);
   app.use(errorHandler);

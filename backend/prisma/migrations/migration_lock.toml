@@ -1,0 +1,3 @@
+# Não edite manualmente este arquivo após a criação das migrations.
+provider = "postgresql"
+

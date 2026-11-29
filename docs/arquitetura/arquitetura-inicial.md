@@ -34,11 +34,11 @@ O fluxo normal é unidirecional:
 5. o Prisma traduz operações tipadas para PostgreSQL;
 6. erros seguem para um middleware central, que padroniza a resposta.
 
-O módulo `health` materializa a estrutura completa. Seu healthcheck principal não acessa o banco. O endpoint `/api/health/db` usa repository e service para testar uma conexão real, retornando 503 em vez de declarar um banco indisponível como saudável.
+Os módulos `health` e `auth` materializam essa estrutura. O healthcheck principal não acessa o banco. O endpoint `/api/health/db` usa repository e service para testar uma conexão real, retornando 503 em vez de declarar um banco indisponível como saudável.
 
 ## Influência dos requisitos
 
-- Perfis Aluno e Setor exigem separação futura entre autenticação, autorização e casos de uso.
+- Perfis Aluno e Setor exigem separação entre autenticação, autorização e casos de uso.
 - Publicação, edição e exclusão de avisos precisam validar autoria e setor no service, não na rota.
 - Listagem, busca e filtros demandam índices e repositories especializados em consultas.
 - Anexos e notificações são futuros módulos, por isso não foram modelados prematuramente.
@@ -71,7 +71,7 @@ Na UML conceitual, Aluno e Setor aparecem como especializações de Usuario. No 
 - `Aviso` referencia separadamente o setor responsável e o usuário autor;
 - `Categoria` possui relação um-para-muitos com `Aviso`.
 
-As regras condicionais — por exemplo, perfil `SETOR` exigir `setorId` e perfil `ALUNO` exigir matrícula — serão garantidas no service de criação/atualização de usuários na etapa de autenticação. Mantê-las na aplicação evita uma hierarquia de tabelas desnecessária, sem perder a semântica do domínio.
+As regras condicionais — por exemplo, perfil `SETOR` exigir `setorId` e perfil `ALUNO` exigir matrícula — deverão ser garantidas também no futuro service de criação/atualização de usuários. O login já rejeita um usuário `SETOR` sem `setorId`. Mantê-las na aplicação evita uma hierarquia de tabelas desnecessária, sem perder a semântica do domínio.
 
 As exclusões de setor, categoria ou autor são restritas quando há avisos relacionados, preservando o histórico. A remoção do vínculo de um usuário com um setor usa `SET NULL`.
 
@@ -108,5 +108,13 @@ Essas limitações são aceitáveis no escopo acadêmico atual. Se volume, equip
 
 ## Integração futura com React
 
-O frontend consumirá JSON por `/api`. `CORS_ORIGIN` permite cadastrar a origem do servidor React local e, em produção, a origem publicada. RF01 introduzirá token JWT e middleware de autenticação; os módulos de avisos exporão endpoints de leitura pública e operações protegidas para setores. A UI não acessará Prisma ou PostgreSQL diretamente.
+O frontend consumirá JSON por `/api`. `CORS_ORIGIN` permite cadastrar a origem do servidor React local e, em produção, a origem publicada. O módulo `auth` oferece login e `/me`; os módulos de avisos exporão endpoints de leitura pública e operações protegidas para setores. A UI não acessará Prisma ou PostgreSQL diretamente.
+
+## Etapa 2 — autenticação e autorização
+
+`auth.routes.ts` associa `/login` e `/me` aos controllers. `AuthController` valida a entrada com Zod e constrói a resposta HTTP. `AuthService` consulta o `AuthRepository`, compara a senha com bcrypt e pede ao `JwtTokenService` a assinatura HS256. O repository Prisma seleciona apenas os campos necessários; `/me` seleciona exclusivamente dados públicos. A aplicação aceita um `AuthRepository` injetado, permitindo testes com dados em memória sem tocar na base de desenvolvimento.
+
+O middleware `authenticate` exige Bearer, verifica assinatura e expiração com `jose`, valida `sub` e `perfil`, consulta o usuário atual e projeta explicitamente apenas os campos públicos em `request.authUser`. Mudança de perfil, remoção do usuário ou perda do vínculo institucional invalidam a requisição. `authorize(...perfis)` compara o perfil atual e retorna 403 quando não há permissão. O service de avisos deverá verificar futuramente que `request.authUser.setorId` coincide com o setor do aviso antes de uma alteração.
+
+`JWT_SECRET` é obrigatório e precisa conter 32 bytes aleatórios em hexadecimal; `JWT_EXPIRES_IN` limita a duração entre 60 segundos e 24 horas. O algoritmo permitido na verificação é explicitamente `HS256`. Erros de login não revelam se um e-mail existe, e nenhuma resposta inclui `senhaHash`. A biblioteca `jose` foi escolhida por oferecer assinatura e verificação de JWT em ESM sem implementação criptográfica própria. O contrato HTTP completo está em `docs/api/autenticacao.md`.
 

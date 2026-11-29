@@ -1,10 +1,10 @@
 # Rastreabilidade inicial dos requisitos
 
-Esta matriz distingue a infraestrutura já existente da funcionalidade de negócio. **Nenhum requisito funcional abaixo está concluído na Etapa 1.**
+Esta matriz distingue a infraestrutura da Etapa 1 e a implementação de RF01 na Etapa 2. Os demais requisitos funcionais permanecem planejados.
 
 | Requisito | Módulo planejado | Infraestrutura configurada | Modelo de dados preparado | Funcionalidade implementada | Estado |
 |---|---|---|---|---|---|
-| RF01 — Autenticação | `auth`, `usuarios` e middleware de autenticação | ambiente reserva `JWT_SECRET`; erros e Zod preparados | `Usuario`, `PerfilUsuario`, e-mail único e `senhaHash` | nenhuma autenticação, emissão de token ou autorização | Planejado |
+| RF01 — Autenticação | `auth` e middlewares `authenticate`/`authorize` | `JWT_SECRET`, `JWT_EXPIRES_IN`, Zod, bcrypt e jose configurados | `Usuario`, `PerfilUsuario`, e-mail único, `senhaHash` e setor | login JWT, `/me`, consulta do usuário atual, autorização ALUNO/SETOR e testes | Implementado |
 | RF02 — Listagem de avisos | `avisos` | rotas `/api`, camadas e Prisma disponíveis | `Aviso` com índices por status, data, setor e categoria | nenhuma rota de listagem | Planejado |
 | RF03 — Detalhes do aviso | `avisos` | padrão route/controller/service/repository definido | relações com setor, categoria e autor | nenhuma rota de detalhes | Planejado |
 | RF04 — Download de anexos | `anexos` | tratamento de erros e autenticação futura reaproveitáveis | entidade `Anexo` deliberadamente adiada | nenhum upload ou download | Planejado |
@@ -28,6 +28,19 @@ Esta matriz distingue a infraestrutura já existente da funcionalidade de negóc
 | Testes | `backend/tests` com health, 404 e erro 500 controlado |
 | Arquitetura | `docs/arquitetura/arquitetura-inicial.md` |
 
+## Artefatos da Etapa 2 — RF01
+
+| Parte do requisito | Evidência |
+|---|---|
+| Login e consulta do usuário atual | `POST /api/auth/login`, `GET /api/auth/me`, `backend/src/modules/auth/auth.routes.ts` |
+| Interpretação HTTP e validação | `AuthController` e `auth.schema.ts` |
+| Regra de credenciais e emissão | `AuthService`, `JwtTokenService` e bcrypt |
+| Consulta ao PostgreSQL | `AuthRepository` e `PrismaAuthRepository` |
+| Verificação por requisição | `backend/src/middlewares/authenticate.ts` |
+| Controle de papéis | `backend/src/middlewares/authorize.ts` |
+| Testes RF01 | `backend/tests/auth.test.ts` com login, token, identidade e permissão |
+| Contrato para React | `docs/api/autenticacao.md` |
+
 ## Encadeamento futuro
 
-RF01 habilitará identidade e autorização. RF02 e RF03 introduzirão o primeiro repository de consulta de avisos. RF05, RF06 e RF07 reutilizarão esse modelo, acrescentando services que verificam perfil, vínculo com setor e autoria. RF04, RF08, RF09 e RF11 serão implementados depois que o núcleo de avisos estiver estável.
+RF01 já fornece identidade e autorização por perfil. RF02 e RF03 introduzirão o primeiro repository de consulta de avisos. RF05, RF06 e RF07 reutilizarão a identidade autenticada e acrescentarão services que verificam vínculo com setor e autoria de cada aviso. RF04, RF08, RF09 e RF11 serão implementados depois que o núcleo de avisos estiver estável.

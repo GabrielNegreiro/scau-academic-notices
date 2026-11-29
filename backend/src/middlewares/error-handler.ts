@@ -40,6 +40,16 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
     return;
   }
 
+  if (error instanceof SyntaxError && 'status' in error && error.status === 400) {
+    response.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'JSON da requisição inválido',
+      },
+    } satisfies ErrorBody);
+    return;
+  }
+
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     response.status(409).json({
       error: {

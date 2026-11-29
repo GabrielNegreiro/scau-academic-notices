@@ -34,7 +34,7 @@ O fluxo normal é unidirecional:
 5. o Prisma traduz operações tipadas para PostgreSQL;
 6. erros seguem para um middleware central, que padroniza a resposta.
 
-Os módulos `health` e `auth` materializam essa estrutura. O healthcheck principal não acessa o banco. O endpoint `/api/health/db` usa repository e service para testar uma conexão real, retornando 503 em vez de declarar um banco indisponível como saudável.
+Os módulos `health`, `auth` e `avisos` materializam essa estrutura. O healthcheck principal não acessa o banco. O endpoint `/api/health/db` usa repository e service para testar uma conexão real, retornando 503 em vez de declarar um banco indisponível como saudável.
 
 ## Influência dos requisitos
 
@@ -45,7 +45,7 @@ Os módulos `health` e `auth` materializam essa estrutura. O healthcheck princip
 - A integração com React exige contratos JSON previsíveis, CORS configurável e prefixo `/api`.
 - Testabilidade levou à separação entre `app.ts`, que monta o Express, e `server.ts`, que abre a porta.
 
-## Organização modular planejada
+## Organização modular atual e planejada
 
 Cada capacidade será adicionada sob `src/modules`, por exemplo:
 
@@ -108,7 +108,7 @@ Essas limitações são aceitáveis no escopo acadêmico atual. Se volume, equip
 
 ## Integração futura com React
 
-O frontend consumirá JSON por `/api`. `CORS_ORIGIN` permite cadastrar a origem do servidor React local e, em produção, a origem publicada. O módulo `auth` oferece login e `/me`; os módulos de avisos exporão endpoints de leitura pública e operações protegidas para setores. A UI não acessará Prisma ou PostgreSQL diretamente.
+O frontend consumirá JSON por `/api`. `CORS_ORIGIN` permite cadastrar a origem do servidor React local e, em produção, a origem publicada. O módulo `auth` oferece login e `/me`; o módulo `avisos` oferece listagem e detalhes autenticados para ALUNO e SETOR. O gerenciamento futuro exigirá autorização do setor responsável. A UI não acessará Prisma ou PostgreSQL diretamente.
 
 ## Etapa 2 — autenticação e autorização
 
@@ -117,4 +117,20 @@ O frontend consumirá JSON por `/api`. `CORS_ORIGIN` permite cadastrar a origem 
 O middleware `authenticate` exige Bearer, verifica assinatura e expiração com `jose`, valida `sub` e `perfil`, consulta o usuário atual e projeta explicitamente apenas os campos públicos em `request.authUser`. Mudança de perfil, remoção do usuário ou perda do vínculo institucional invalidam a requisição. `authorize(...perfis)` compara o perfil atual e retorna 403 quando não há permissão. O service de avisos deverá verificar futuramente que `request.authUser.setorId` coincide com o setor do aviso antes de uma alteração.
 
 `JWT_SECRET` é obrigatório e precisa conter 32 bytes aleatórios em hexadecimal; `JWT_EXPIRES_IN` limita a duração entre 60 segundos e 24 horas. O algoritmo permitido na verificação é explicitamente `HS256`. Erros de login não revelam se um e-mail existe, e nenhuma resposta inclui `senhaHash`. A biblioteca `jose` foi escolhida por oferecer assinatura e verificação de JWT em ESM sem implementação criptográfica própria. O contrato HTTP completo está em `docs/api/autenticacao.md`.
+
+## Etapa 3 — consulta de avisos e atributos de qualidade
+
+`avisos.routes.ts` protege `/api/avisos` e `/api/avisos/:id` com o middleware `authenticate` existente. Um único `JwtTokenService` é compartilhado entre os módulos auth e avisos. `AvisosController` valida query e UUID com Zod; `AvisosService` escolhe exclusivamente `PUBLICADO`, monta o resumo e traduz datas; `PrismaAvisosRepository` faz as consultas, seleciona campos públicos e aplica paginação no PostgreSQL. `createApp(authRepository?, avisosRepository?)` preserva a injeção de auth e permite simular avisos nos testes. O schema e as migrations não foram modificados.
+
+### Segurança
+
+Mecanismos implementados: JWT obrigatório para as duas consultas; verificação do usuário atual; filtro `PUBLICADO` na listagem e no detalhe; mesmo 404 para inexistente, rascunho ou arquivado; autor reduzido a `id` e `nome`, sem `email` ou `senhaHash`. Testes HTTP verificam esses contratos e a API foi consultada com usuários reais ALUNO e SETOR do seed. Isso evidencia regras de acesso, não substitui uma auditoria de segurança completa.
+
+### Eficiência de desempenho
+
+Mecanismos implementados: `count`, `skip` e `take` no Prisma, limite de 100 registros por página, ordenação estável por `dataPublicacao DESC NULLS LAST, id ASC` e seleção dos campos necessários. O índice existente `(status, dataPublicacao)` auxilia a filtragem; sua utilidade para a ordenação completa depende do plano do PostgreSQL. A contagem e a página são lidas em transação `RepeatableRead` para manter um retrato coerente. O texto integral é selecionado na listagem para derivar o resumo, pois ainda não existe campo próprio de prévia. Não foram medidos tempo de resposta, plano de execução ou consumo de memória; portanto, não há alegação de meta de latência.
+
+### Manutenibilidade
+
+Mecanismos implementados: rota, controller, service e repository separados; autenticação reutilizada; repositories injetáveis; testes sem dependência de banco descartável; contratos e requisitos rastreados em `docs/api/avisos-consulta.md` e `docs/rastreabilidade/requisitos.md`. As operações de publicação, edição e exclusão poderão usar o mesmo módulo e modelo, mas precisarão de regras próprias de autorização por setor e autoria.
 

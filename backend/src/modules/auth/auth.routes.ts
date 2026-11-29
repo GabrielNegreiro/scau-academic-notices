@@ -5,8 +5,7 @@ import { AuthController } from './auth.controller.js';
 import type { AuthRepository } from './auth.repository.js';
 import { AuthService } from './auth.service.js';
 
-export function createAuthRouter(repository: AuthRepository): Router {
-  const tokens = new JwtTokenService();
+export function createAuthRouter(repository: AuthRepository, tokens = new JwtTokenService()): Router {
   const service = new AuthService(repository, tokens);
   const controller = new AuthController(service);
   const router = Router();

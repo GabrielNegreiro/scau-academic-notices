@@ -2,7 +2,7 @@
 
 O SCAU é uma plataforma web acadêmica para centralizar comunicados oficiais de setores universitários. O projeto busca reduzir a dispersão de avisos em canais diferentes e oferecer aos estudantes uma fonte organizada e confiável de informações.
 
-Esta branch contém a infraestrutura da Etapa 1 e **RF01 (Etapa 2)**: login, identificação do usuário e autorização por perfil. O CRUD de avisos ainda será implementado.
+Esta branch contém a infraestrutura da Etapa 1, **RF01 (Etapa 2)** e **RF02/RF03 (Etapa 3)**: autenticação, listagem e detalhes de avisos publicados. O gerenciamento de avisos permanece para etapa posterior.
 
 ## Objetivo
 
@@ -39,6 +39,7 @@ backend/
 │   ├── middlewares/
 │   ├── modules/
 │   │   ├── auth/
+│   │   ├── avisos/
 │   │   └── health/
 │   ├── shared/
 │   ├── app.ts
@@ -52,7 +53,7 @@ backend/
 └── vitest.config.ts
 ```
 
-A justificativa completa e o diagrama estão em [docs/arquitetura/arquitetura-inicial.md](docs/arquitetura/arquitetura-inicial.md). O contrato de autenticação está em [docs/api/autenticacao.md](docs/api/autenticacao.md), e a matriz de requisitos em [docs/rastreabilidade/requisitos.md](docs/rastreabilidade/requisitos.md).
+A justificativa completa e o diagrama estão em [docs/arquitetura/arquitetura-inicial.md](docs/arquitetura/arquitetura-inicial.md). Os contratos HTTP estão em [docs/api/autenticacao.md](docs/api/autenticacao.md) e [docs/api/avisos-consulta.md](docs/api/avisos-consulta.md); a matriz de requisitos está em [docs/rastreabilidade/requisitos.md](docs/rastreabilidade/requisitos.md).
 
 ## Pré-requisitos
 
@@ -148,6 +149,8 @@ A API usa `http://localhost:3333` com a configuração de exemplo.
 | `GET` | `/api/health/db` | sim | executa uma consulta real e retorna 503 se o banco falhar |
 | `POST` | `/api/auth/login` | sim | valida credenciais e emite JWT |
 | `GET` | `/api/auth/me` | sim | exige Bearer JWT e retorna usuário atual |
+| `GET` | `/api/avisos` | sim | exige Bearer JWT e lista somente avisos publicados |
+| `GET` | `/api/avisos/:id` | sim | exige Bearer JWT e retorna detalhes de aviso publicado |
 
 Resposta do healthcheck principal:
 
@@ -191,6 +194,24 @@ Authorization: Bearer <accessToken>
 
 O servidor verifica assinatura, algoritmo, expiração e usuário atual no banco. Tokens de usuário removido ou com perfil alterado são rejeitados. O middleware `authorize('SETOR')` está pronto para rotas futuras; a autorização para alterar um aviso específico ainda precisará comparar o setor do aviso ao `setorId` da identidade autenticada. Em produção, o tráfego deve usar HTTPS. O frontend deverá definir uma estratégia segura de sessão; esta etapa não prescreve armazenamento persistente do token no navegador.
 
+### Consulta de avisos — RF02 e RF03
+
+ALUNO e SETOR autenticados podem consultar avisos publicados. Inclua o token do login:
+
+```http
+GET /api/avisos?page=1&pageSize=20 HTTP/1.1
+Authorization: Bearer <accessToken>
+```
+
+A listagem retorna `data` e `pagination` (`page`, `pageSize`, `total`, `totalPages`). Cada item traz título, resumo, data, setor e categoria. Os padrões são página 1 e 20 registros; `pageSize` aceita de 1 a 100. A ordem é data de publicação decrescente, datas nulas ao final e ID crescente como desempate. Somente `PUBLICADO` entra na resposta e na contagem.
+
+```http
+GET /api/avisos/77777777-7777-4777-8777-777777777777 HTTP/1.1
+Authorization: Bearer <accessToken>
+```
+
+O detalhe retorna o conteúdo integral, as datas, setor, categoria e autor público. UUID inválido retorna 400; aviso inexistente, rascunho ou arquivado retorna o mesmo 404. Sem token válido, ambas as consultas retornam 401. Consulte [avisos-consulta.md](docs/api/avisos-consulta.md) para o contrato completo e exemplos JSON.
+
 ## Testes e validações
 
 ```powershell
@@ -199,16 +220,18 @@ npm run build
 npm run prisma:validate
 ```
 
-Os testes não precisam de servidor HTTP manual nem de PostgreSQL: o módulo de auth recebe um repositório em memória nos testes, enquanto a execução normal usa Prisma. Eles cobrem:
+Os testes não precisam de servidor HTTP manual nem de PostgreSQL: os módulos de auth e avisos recebem repositories em memória nos testes, enquanto a execução normal usa Prisma. Eles cobrem:
 
 1. resposta 200 e contrato de `/api/health`;
 2. resposta 404 padronizada para rota inexistente;
 3. tratamento controlado de erro 500 sem vazamento de conteúdo interno;
 4. login ALUNO/SETOR, entradas inválidas e credenciais incorretas;
 5. `/me`, ausência/adulteração/expiração de token, usuário removido e mudança de perfil;
-6. autorização `SETOR` em rota isolada e ausência de hashes nas respostas.
+6. autorização `SETOR` em rota isolada e ausência de hashes nas respostas;
+7. listagem publicada para ALUNO e SETOR, paginação, ordenação, lista vazia e parâmetros inválidos;
+8. detalhe, UUID inválido, 404 para indisponíveis, tokens inválidos e proteção de dados.
 
-Na validação da Etapa 1, 3 testes passaram, a migration foi aplicada e o seed foi executado duas vezes com sucesso. Na Etapa 2, os testes foram ampliados para 24 cenários aprovados; build e validação do schema passaram, e login e `/me` foram exercitados com ALUNO e SETOR reais do seed no PostgreSQL.
+Na validação da Etapa 1, 3 testes passaram, a migration foi aplicada e o seed foi executado duas vezes com sucesso. Na Etapa 2, a suíte chegou a 24 cenários aprovados. Na Etapa 3, 53 testes passaram; build e validação do schema passaram, e login, listagem e detalhe foram exercitados com ALUNO e SETOR reais do seed no PostgreSQL.
 
 ## Modelo de dados inicial
 
@@ -227,14 +250,14 @@ Concluído nesta etapa:
 - configuração e validação de ambiente;
 - tratamento centralizado de erros;
 - PostgreSQL, Prisma, migration e seed;
-- healthchecks, testes e documentação técnica.
+- healthchecks, testes e documentação técnica;
 - RF01: login com bcrypt, JWT, `/me` e middlewares reutilizáveis de autenticação/autorização.
+- RF02 e RF03: listagem paginada e detalhes de avisos publicados, ambos protegidos por JWT.
 
 Planejado, ainda não implementado:
 
-- RF02 e RF03: listagem e detalhes de avisos;
 - RF05, RF06 e RF07: publicação, edição e exclusão por setor autorizado;
 - RF04, RF08, RF09 e RF11: anexos, busca, filtros e notificações;
 - integração do frontend React pela API HTTP sob `/api`.
 
-O cadastro público, recuperação de senha, revogação de token/logout e verificação de propriedade de avisos não fazem parte desta etapa. A mudança do segredo JWT invalida todos os tokens anteriores.
+O cadastro público, recuperação de senha, revogação de token/logout e verificação de propriedade de avisos não fazem parte desta etapa. A mudança do segredo JWT invalida todos os tokens anteriores. Busca e filtros ainda não estão disponíveis; `page` e `pageSize` pertencem à paginação de RF02.

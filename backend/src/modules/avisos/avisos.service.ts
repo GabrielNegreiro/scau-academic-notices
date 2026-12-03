@@ -19,7 +19,7 @@ function isoDate(value: Date | null): string | null {
 export class AvisosService {
   constructor(private readonly repository: AvisosRepository) {}
 
-  async list(page: number, pageSize: number) {
+  async list(page: number, pageSize: number, setorId?: string) {
     const skip = (page - 1) * pageSize;
     if (!Number.isSafeInteger(skip) || skip > MAX_SKIP) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Página fora do intervalo permitido');
@@ -29,6 +29,7 @@ export class AvisosService {
       status: StatusAviso.PUBLICADO,
       skip,
       take: pageSize,
+      ...(setorId ? { setorId } : {}),
     });
 
     return {
@@ -63,10 +64,10 @@ export class AvisosService {
       throw new AppError(404, 'AVISO_NOT_FOUND', 'Aviso não encontrado');
     }
 
-    return this.toDetail(aviso);
+    return AvisosService.toDetail(aviso);
   }
 
-  private toDetail(aviso: AvisoDetailRecord) {
+  static toDetail(aviso: AvisoDetailRecord) {
     return {
       id: aviso.id,
       titulo: aviso.titulo,

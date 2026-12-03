@@ -82,9 +82,9 @@ Exemplo de erro:
 
 ## Autorização por perfil
 
-Rotas futuras podem usar `authenticate(repository, tokens)` seguido por `authorize('SETOR')` ou `authorize('ALUNO')`. O usuário sem token recebe 401; o usuário autenticado com outro perfil recebe 403 (`FORBIDDEN`). A identidade e o `setorId` vêm do banco, não do corpo da requisição nem do token. O teste de autorização usa rota isolada apenas no ambiente de testes; não há rota administrativa demonstrativa em produção.
+Rotas protegidas usam `authenticate(repository, tokens)` seguido por `authorize('SETOR')` quando exigem esse perfil. O usuário sem token recebe 401; o usuário autenticado com outro perfil ou SETOR cujo vínculo institucional foi perdido recebe 403 (`FORBIDDEN`). A identidade e o `setorId` vêm do banco, não do corpo da requisição nem do token. O teste de autorização também usa rota isolada no ambiente de testes; não há rota administrativa demonstrativa em produção.
 
-Para RF05–RF07, o service de avisos deverá comparar o setor do aviso ao `setorId` autenticado. O perfil `SETOR` sozinho não concede acesso aos avisos de outros setores.
+Para RF05–RF07, o service de avisos verifica o setor autenticado; PATCH e DELETE incluem o setor e o status publicado nas condições de escrita. O perfil `SETOR` sozinho não concede acesso aos avisos de outros setores. Consulte [avisos-gerenciamento.md](avisos-gerenciamento.md).
 
 ## Integração com React
 

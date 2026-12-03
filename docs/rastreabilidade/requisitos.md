@@ -1,6 +1,6 @@
 # Rastreabilidade inicial dos requisitos
 
-Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2 e RF02/RF03 na Etapa 3. Os demais requisitos funcionais permanecem planejados.
+Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na Etapa 3 e RF05/RF06/RF07 na Etapa 4. RF04, RF08, RF09 e RF11 permanecem planejados.
 
 | Requisito | Módulo planejado | Infraestrutura configurada | Modelo de dados preparado | Funcionalidade implementada | Estado |
 |---|---|---|---|---|---|
@@ -8,9 +8,9 @@ Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2 e RF02/RF03 n
 | RF02 — Listagem de avisos | `avisos` | JWT, Zod, Prisma e paginação conectados | `Aviso` com índices por status, data, setor e categoria | `GET /api/avisos`, somente publicados, ordenação e paginação, testes e consulta real ao PostgreSQL | Implementado |
 | RF03 — Detalhes do aviso | `avisos` | JWT, validação UUID e erros padronizados | relações com setor, categoria e autor | `GET /api/avisos/:id`, conteúdo publicado e autor público, testes e consulta real ao PostgreSQL | Implementado |
 | RF04 — Download de anexos | `anexos` | tratamento de erros e autenticação futura reaproveitáveis | entidade `Anexo` deliberadamente adiada | nenhum upload ou download | Planejado |
-| RF05 — Publicação de avisos | `avisos` | validação, persistência e erros preparados | `Aviso`, status, setor, categoria, autor e publicação | seed insere exemplo; não existe fluxo de publicação | Planejado |
-| RF06 — Edição de avisos | `avisos` | services poderão aplicar autorização por setor | `atualizadoEm` e relações existentes | nenhuma rota de edição | Planejado |
-| RF07 — Exclusão de avisos | `avisos` | erros e repositories preparados | FKs preservam integridade referencial | nenhuma rota de exclusão | Planejado |
+| RF05 — Publicação de avisos | `avisos` | JWT, SETOR, Zod, validação de categoria e erros padronizados | `Aviso`, status, setor, categoria, autor e publicação | `POST /api/avisos` cria `PUBLICADO` com autor, setor e data do servidor; 201 e Location; testes e PostgreSQL real | Implementado |
+| RF06 — Edição de avisos | `avisos` | autorização por setor e corpo parcial estrito | `atualizadoEm` e relações existentes | `PATCH /api/avisos/:id` atualiza somente campos permitidos com condição de setor/status e preserva autor/data; testes e PostgreSQL real | Implementado |
+| RF07 — Exclusão de avisos | `avisos` | autorização por setor e 404 uniforme | `ARQUIVADO` e FKs preservam histórico | `DELETE /api/avisos/:id` arquiva condicionalmente, retorna 204; registro persiste e sai de RF02/RF03; testes e PostgreSQL real | Implementado |
 | RF08 — Busca de avisos | `avisos` | PostgreSQL e repository suportam consulta especializada | título e conteúdo persistidos; índice textual ainda não definido | nenhuma busca | Planejado |
 | RF09 — Filtros de avisos | `avisos` | query validation futura com Zod | índices por status, data, setor e categoria | nenhum filtro HTTP | Planejado |
 | RF11 — Notificações | `notificacoes` | arquitetura aceita módulo e serviço futuros | entidade `Notificacao` deliberadamente adiada | nenhuma notificação | Planejado |
@@ -48,6 +48,16 @@ Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2 e RF02/RF03 n
 | RF02 | `GET /api/avisos`; `AvisosController.list` → `AvisosService.list` → `PrismaAvisosRepository.list` | `Aviso` com `status = PUBLICADO`; `count`, `skip`, `take`, data descendente, ID crescente, data nula ao final | `backend/tests/avisos.test.ts` (listagem, papéis, visibilidade, paginação, ordenação, erro e lista vazia); `docs/api/avisos-consulta.md` |
 | RF03 | `GET /api/avisos/:id`; `AvisosController.detail` → `AvisosService.findPublishedById` → `PrismaAvisosRepository.findById` | `Aviso` com relações `Setor`, `Categoria` e `Usuario`; UUID validado por Zod; somente `PUBLICADO` | `backend/tests/avisos.test.ts` (detalhe, 400, 401, 404, visibilidade e dados públicos); `docs/api/avisos-consulta.md` |
 
-## Encadeamento futuro
+## Artefatos da Etapa 4 — RF05, RF06 e RF07
 
-RF01 fornece identidade e autorização por perfil. RF02 e RF03 usam o repository de consulta de avisos publicados. RF05, RF06 e RF07 poderão reutilizar a identidade autenticada e os conceitos do modelo, acrescentando services que verificam vínculo com setor e autoria de cada aviso. RF04, RF08, RF09 e RF11 permanecem planejados.
+| Requisito | Rota, controller e service | Repository, modelo e regra | Testes e contrato |
+|---|---|---|---|
+| RF05 | `POST /api/avisos` → `AvisosManagementController.publish` → `AvisosManagementService.publish` | `PrismaAvisosManagementRepository.createPublished`; `Aviso` ligado ao `Setor`, `Usuario` autor e `Categoria` válidos; Zod valida título/conteúdo/categoria e rejeita campos extras | `backend/tests/avisos-management.test.ts`; fluxo real PostgreSQL; `docs/api/avisos-gerenciamento.md` |
+| RF06 | `PATCH /api/avisos/:id` → `AvisosManagementController.edit` → `AvisosManagementService.edit` | `existsOwnedPublished` e `updatePublishedOwned`; `updateMany` condicionado a ID, setor e `PUBLICADO`; somente título, conteúdo e categoria; autor e data preservados | testes HTTP de autorização, validação, corrida e preservação; fluxo real PostgreSQL; contrato da API |
+| RF07 | `DELETE /api/avisos/:id` → `AvisosManagementController.archive` → `AvisosManagementService.archive` | `archivePublishedOwned`; `updateMany` condicionado a ID, setor e `PUBLICADO`; status muda para `ARQUIVADO`, sem remoção física | testes HTTP de 204/404, ocultação e preservação; consulta direta PostgreSQL; contrato da API |
+
+`GET /api/categorias` usa `listCategories` para o seletor; `GET /api/avisos/meu-setor` reutiliza `AvisosController`, `AvisosService` e `PrismaAvisosRepository` com filtro obrigatório do setor autenticado. Os cenários comportamentais estão em `docs/testes/avisos-gerenciamento-bdd.md`; os cinco atributos em `docs/qualidade/etapa4.md`.
+
+## Relação com a modelagem e próximas etapas
+
+O diagrama de classes conceitual corresponde no banco a `Usuario.perfil` para ALUNO/SETOR, `Setor` como entidade institucional independente e `Aviso` com referências separadas a setor e autor; não foi criada uma hierarquia de tabelas. Os componentes de gestão seguem o monólito modular e as camadas descritas em `docs/arquitetura/arquitetura-inicial.md`, que agora contém diagramas de classes e sequência da implementação. Os diagramas conceituais anteriores não constam como arquivos versionados neste repositório. A sequência anterior de publicação previa geração de notificações depois de criar o aviso; essa etapa da sequência **não foi implementada**, pois RF11 permanece planejado. RF04, RF08 e RF09 também permanecem planejados. A confirmação visual U02 e o formulário visual U03 dependem do frontend.

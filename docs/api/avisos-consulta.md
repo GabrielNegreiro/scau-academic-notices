@@ -1,6 +1,6 @@
 # Consulta de avisos — RF02 e RF03
 
-Base da API: `/api`. Os endpoints abaixo exigem o token da autenticação RF01 no cabeçalho `Authorization: Bearer <accessToken>`. Tanto `ALUNO` quanto `SETOR` podem consultar avisos publicados. Nenhum endpoint de gerenciamento foi criado nesta etapa.
+Base da API: `/api`. Os endpoints abaixo exigem o token da autenticação RF01 no cabeçalho `Authorization: Bearer <accessToken>`. Tanto `ALUNO` quanto `SETOR` podem consultar avisos publicados. O gerenciamento implementado na Etapa 4 está em [avisos-gerenciamento.md](avisos-gerenciamento.md).
 
 ## GET /api/avisos — RF02
 

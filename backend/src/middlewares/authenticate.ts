@@ -14,8 +14,12 @@ export function authenticate(repository: AuthRepository, tokens: JwtTokenService
 
       const claims = await tokens.verify(parts[1]);
       const user = await repository.findById(claims.sub);
-      if (!user || user.perfil !== claims.perfil || (user.perfil === 'SETOR' && !user.setorId)) {
+      if (!user || user.perfil !== claims.perfil) {
         throw new AppError(401, 'INVALID_TOKEN', 'Token inválido ou expirado');
+      }
+
+      if (user.perfil === 'SETOR' && !user.setorId) {
+        throw new AppError(403, 'FORBIDDEN', 'Vínculo institucional não disponível');
       }
 
       request.authUser = {

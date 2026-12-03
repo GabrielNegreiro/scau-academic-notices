@@ -6,9 +6,14 @@ import { errorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
 import type { AuthRepository } from './modules/auth/auth.repository.js';
 import type { AvisosRepository } from './modules/avisos/avisos.repository.js';
+import type { AvisosManagementRepository } from './modules/avisos/avisos.management.repository.js';
 import { createApiRouter } from './routes.js';
 
-export function createApp(authRepository?: AuthRepository, avisosRepository?: AvisosRepository) {
+export function createApp(
+  authRepository?: AuthRepository,
+  avisosRepository?: AvisosRepository,
+  managementRepository?: AvisosManagementRepository,
+) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -16,7 +21,7 @@ export function createApp(authRepository?: AuthRepository, avisosRepository?: Av
   app.use(cors(getCorsOptions()));
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api', createApiRouter(authRepository, avisosRepository));
+  app.use('/api', createApiRouter(authRepository, avisosRepository, managementRepository));
 
   app.use(notFound);
   app.use(errorHandler);

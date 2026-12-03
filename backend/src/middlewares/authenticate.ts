@@ -14,7 +14,9 @@ export function authenticate(repository: AuthRepository, tokens: JwtTokenService
 
       const claims = await tokens.verify(parts[1]);
       const user = await repository.findById(claims.sub);
-      if (!user || user.perfil !== claims.perfil) {
+      if (!user || user.perfil !== claims.perfil || user.ativo === false ||
+        (user.versaoSessao ?? 0) !== claims.versaoSessao ||
+        (user.perfil === 'SETOR' && user.setorAtivo === false)) {
         throw new AppError(401, 'INVALID_TOKEN', 'Token inválido ou expirado');
       }
 
@@ -28,6 +30,7 @@ export function authenticate(repository: AuthRepository, tokens: JwtTokenService
         email: user.email,
         perfil: user.perfil,
         setorId: user.setorId,
+        ...(user.deveAlterarSenha === undefined ? {} : { deveAlterarSenha: user.deveAlterarSenha }),
       };
       next();
     } catch (error) {

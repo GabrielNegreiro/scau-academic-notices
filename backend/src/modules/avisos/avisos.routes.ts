@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/authenticate.js';
 import { authorize } from '../../middlewares/authorize.js';
+import { requirePasswordChanged } from '../../middlewares/require-password-changed.js';
 import type { AuthRepository } from '../auth/auth.repository.js';
 import type { JwtTokenService } from '../../shared/auth/jwt-token.js';
 import { AvisosController } from './avisos.controller.js';
@@ -23,7 +24,7 @@ export function createAvisosRouter(
   const management = new AvisosManagementController(new AvisosManagementService(managementRepository));
   const router = Router();
 
-  router.use(authenticate(authRepository, tokens));
+  router.use(authenticate(authRepository, tokens), requirePasswordChanged);
   router.get('/', controller.list);
   router.get('/meu-setor', authorize('SETOR'), controller.listOwn);
   router.get('/:id', controller.detail);
@@ -41,7 +42,7 @@ export function createCategoriasRouter(
 ): Router {
   const controller = new AvisosManagementController(new AvisosManagementService(managementRepository));
   const router = Router();
-  router.use(authenticate(authRepository, tokens));
+  router.use(authenticate(authRepository, tokens), requirePasswordChanged);
   router.get('/', controller.categories);
   return router;
 }
@@ -53,7 +54,7 @@ export function createSetoresRouter(
 ): Router {
   const controller = new SetoresController(new SetoresService(setoresRepository));
   const router = Router();
-  router.use(authenticate(authRepository, tokens));
+  router.use(authenticate(authRepository, tokens), requirePasswordChanged);
   router.get('/', controller.list);
   return router;
 }

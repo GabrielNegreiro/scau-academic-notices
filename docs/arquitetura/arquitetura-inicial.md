@@ -10,7 +10,7 @@ Essa escolha atende ao momento atual: equipe pequena, requisitos conhecidos, imp
 
 ```mermaid
 flowchart TD
-    FE[Frontend React futuro] -->|HTTP/JSON em /api| RT[Rotas Express]
+    FE[Frontend React] -->|HTTP/JSON em /api| RT[Rotas Express]
     RT --> CT[Controllers]
     CT --> SV[Services]
     SV --> RP[Repositories]
@@ -199,4 +199,8 @@ sequenceDiagram
 `AvisosController.list` valida a query com Zod; `AvisosService.listSearch` transforma os critérios em filtros tipados e converte dias de `America/Fortaleza` em limites UTC. `PrismaAvisosRepository.list` mantém `status = PUBLICADO`, combina termo em título/conteúdo por OR e aplica setor, categoria e período por AND. A mesma condição `where` é usada por `count` e `findMany` na transação `RepeatableRead`, com `skip`, `take`, ordenação anterior e projeção pública. O termo é escapado para que `%`, `_` e `\` sejam literais no `ILIKE` parametrizado pelo Prisma. `/meu-setor` usa o caminho anterior com filtro obrigatório do setor autenticado. `GET /api/setores` acrescenta controller, service e repository pequenos no mesmo módulo para alimentar o seletor React sem expor usuários vinculados.
 
 O schema e as migrations permanecem iguais. Os índices `(status, dataPublicacao)`, `(setorId, status)` e `categoriaId` já existiam; buscas por substring podem exigir índice trigram no futuro se medições justificarem. Não foram feitas medições de latência ou capacidade. Contrato, BDD e avaliação de qualidade da etapa estão em `docs/api/avisos-busca-filtros.md`, `docs/testes/avisos-busca-filtros-bdd.md` e `docs/qualidade/etapa5.md`.
+
+## Atualização da Etapa 6.1
+
+O enum `PerfilUsuario` agora inclui ADMIN. `Usuario` possui `ativo`, `deveAlterarSenha` e `versaoSessao`; `Setor` possui `ativo`. A migration aditiva e o módulo administrativo preservam as relações e avisos anteriores. O bootstrap inicial de ADMIN é controlado por ambiente, separado do cadastro público. As rotas administrativas têm autorização explícita, e o módulo de autenticação revalida conta, setor e versão de sessão no banco. O diagrama atualizado está em [administração](administracao.md).
 

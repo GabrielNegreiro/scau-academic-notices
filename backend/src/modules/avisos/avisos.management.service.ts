@@ -51,13 +51,13 @@ export class AvisosManagementService {
       ...(input.titulo !== undefined ? { titulo: input.titulo } : {}),
       ...(input.conteudo !== undefined ? { conteudo: input.conteudo } : {}),
       ...(input.categoriaId !== undefined ? { categoriaId: input.categoriaId } : {}),
-    });
+    }, user.id);
     if (!updated) throw noticeNotFound();
     return AvisosService.toDetail(updated);
   }
 
   async archive(user: PublicUser, id: string): Promise<void> {
     const setorId = requireSector(user);
-    if (!(await this.repository.archivePublishedOwned(id, setorId))) throw noticeNotFound();
+    if (!(await this.repository.archivePublishedOwned(id, setorId, user.id))) throw noticeNotFound();
   }
 }

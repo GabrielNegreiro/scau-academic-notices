@@ -1,6 +1,6 @@
 # Rastreabilidade inicial dos requisitos
 
-Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na Etapa 3, RF05/RF06/RF07 na Etapa 4 e RF08/RF09 na Etapa 5. RF04 e RF11 permanecem planejados.
+Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na Etapa 3, RF05/RF06/RF07 na Etapa 4, RF08/RF09 na Etapa 5, a interface integrada na Etapa 6 e as extensões RF12–RF16 na Etapa 6.1. RF04 e RF11 permanecem planejados.
 
 | Requisito | Módulo planejado | Infraestrutura configurada | Modelo de dados preparado | Funcionalidade implementada | Estado |
 |---|---|---|---|---|---|
@@ -67,6 +67,35 @@ Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na
 
 `GET /api/setores` usa `SetoresController` → `SetoresService` → `PrismaSetoresRepository`, com autenticação e seleção pública. RF08/RF09 pertencem ao agrupamento **Busca e Organização** da metodologia SFCAD. O modelo não possui atributo de tipo independente de categoria/status; esse critério específico fica como extensão futura de RF09.
 
+## Artefatos da Etapa 6 — frontend
+
+| Requisito | Interface e integração | Evidência de teste |
+|---|---|---|
+| RF01 | `LoginPage`, `AuthProvider`, `ProtectedRoute`; `POST /auth/login`, `GET /auth/me`, logout local e guardas ALUNO/SETOR | Testes de componente de autenticação; Playwright ALUNO/SETOR |
+| RF02 | `FeedPage`, `NoticeCard`, `Pagination`; `GET /avisos` paginado, somente publicados | Testes de feed; Playwright ALUNO e captura do feed |
+| RF03 | `DetailPage`; `GET /avisos/:id`, conteúdo integral e metadados | Teste de detalhe; Playwright ALUNO e captura |
+| RF05 | `NewNoticePage`, `NoticeForm`; `POST /avisos` com validação Zod e categoria da API | Teste de formulário/publicação; Playwright SETOR e linha real no PostgreSQL |
+| RF06 | `EditNoticePage`, `NoticeForm`; `PATCH /avisos/:id`, campos editáveis pré-carregados | Teste de edição; Playwright SETOR e resposta 200 |
+| RF07 | `ManagementPage`, `ConfirmDialog`; `DELETE /avisos/:id` após confirmação contextual | Teste de cancelamento/confirmação; Playwright comprova zero DELETE ao cancelar, 204 e status `ARQUIVADO` |
+| RF08 | `SearchBar`; `q` na URL com atraso de 400 ms e limpeza | Testes de busca; Playwright ALUNO com busca textual |
+| RF09 | `FilterPanel`; setor, categoria e período combináveis, chips ativos e limpeza | Testes de filtros; Playwright ALUNO com combinação e total filtrado |
+
+Arquitetura: `docs/arquitetura/frontend.md`. Testes e evidências: `docs/testes/frontend.md` e `docs/evidencias/frontend/`. Atributos de qualidade: `docs/qualidade/etapa6.md`. Melhorias U01 (feedback de filtros), U02 (confirmação), U03 (erros de formulário), U05 (resultado vazio) e U07 (teclado e foco) foram materializadas na interface.
+
+## Extensões da Etapa 6.1
+
+RF10 permanece sem definição original. As novas funcionalidades são extensões, sem redefinir RF01. RF04 e RF11 continuam planejados.
+
+| Requisito | Caso de uso e endpoint | Camadas e modelo | Interface, testes e evidência |
+|---|---|---|---|
+| RF12 — Cadastro público de alunos | Estudante cria conta: `POST /api/auth/register` | `AccountController` → `AccountService` → `PrismaAccountRepository` → `Usuario` | `/cadastro`; testes de schema, fluxo real e E2E; `docs/evidencias/administracao/cadastro.png` |
+| RF13 — Administração de setores | ADMIN lista/cria/edita/ativa/desativa: `/api/admin/setores` e status | `AdminSectorsController` → service → repository → `Setor.ativo` | `/admin/setores`, formulários e confirmação; integração real e E2E |
+| RF14 — Responsáveis institucionais | ADMIN cadastra: `POST /api/admin/responsaveis` | `AdminUsersController` → service → repository → `Usuario` SETOR, `setorId`, senha temporária | `/admin/responsaveis/novo`; integração real, E2E e captura |
+| RF15 — Contas administrativas | ADMIN consulta, filtra e muda estado: `/api/admin/usuarios`, `/status`; painel `/dashboard` | repositories de usuários e painel; `Usuario.ativo`, `Setor.ativo`, `versaoSessao` | `/admin`, `/admin/usuarios`; testes de permissão, sessão e confirmação |
+| RF16 — Alteração segura de senha | Responsável troca: `/api/auth/change-password`; ADMIN redefine: `/api/admin/responsaveis/:id/reset-password` | `AccountService` e `AdminUsersService`; bcrypt, `deveAlterarSenha`, `versaoSessao` | `/alterar-senha`, diálogo de reset; testes de token antigo e E2E |
+
+Contratos: `docs/api/cadastro.md` e `docs/api/administracao.md`. Arquitetura: `docs/arquitetura/administracao.md`. Testes e qualidade: `docs/testes/administracao.md` e `docs/qualidade/etapa6.1.md`.
+
 ## Relação com a modelagem e próximas etapas
 
-O diagrama de classes conceitual corresponde no banco a `Usuario.perfil` para ALUNO/SETOR, `Setor` como entidade institucional independente e `Aviso` com referências separadas a setor e autor; não foi criada uma hierarquia de tabelas. Os componentes de gestão e busca seguem o monólito modular e as camadas descritas em `docs/arquitetura/arquitetura-inicial.md`, que contém diagramas de classes e sequência da implementação. Os diagramas conceituais anteriores não constam como arquivos versionados neste repositório. A sequência anterior de publicação previa geração de notificações depois de criar o aviso; essa etapa da sequência **não foi implementada**, pois RF11 permanece planejado. RF04 também permanece planejado. A confirmação visual U02, o formulário visual U03 e o feedback U01/U05 dependem do frontend.
+O diagrama de classes conceitual corresponde no banco a `Usuario.perfil` para ALUNO/SETOR, `Setor` como entidade institucional independente e `Aviso` com referências separadas a setor e autor; não foi criada uma hierarquia de tabelas. Os componentes de gestão e busca seguem o monólito modular e as camadas descritas em `docs/arquitetura/arquitetura-inicial.md`, que contém diagramas de classes e sequência da implementação. Os diagramas conceituais anteriores não constam como arquivos versionados neste repositório. A sequência anterior de publicação previa geração de notificações depois de criar o aviso; essa etapa da sequência **não foi implementada**, pois RF11 permanece planejado. RF04 também permanece planejado.

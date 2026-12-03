@@ -2,11 +2,11 @@
 
 O SCAU é uma plataforma web acadêmica para centralizar comunicados oficiais de setores universitários. O projeto busca reduzir a dispersão de avisos em canais diferentes e oferecer aos estudantes uma fonte organizada e confiável de informações.
 
-Esta branch contém a infraestrutura da Etapa 1, **RF01 (Etapa 2)**, **RF02/RF03 (Etapa 3)**, **RF05/RF06/RF07 (Etapa 4)** e **RF08/RF09 (Etapa 5)**: autenticação, consulta, gerenciamento, busca e filtragem de avisos publicados.
+Esta branch reúne a API das Etapas 1–5, o frontend da Etapa 6 e as extensões da **Etapa 6.1**: cadastro público de alunos e administração institucional de setores, responsáveis e contas.
 
 ## Objetivo
 
-Oferecer uma API modular que permita, nas próximas etapas:
+Oferecer uma aplicação modular que permita:
 
 - estudantes consultarem e encontrarem avisos;
 - setores autorizados publicarem e gerenciarem seus comunicados;
@@ -20,7 +20,8 @@ Oferecer uma API modular que permita, nas próximas etapas:
 - Prisma ORM 7 com `@prisma/adapter-pg`;
 - Zod, dotenv, CORS e Helmet;
 - `jose` para assinatura e verificação de JWT HS256 e bcrypt para senhas;
-- Vitest 4 e Supertest.
+- Vitest 4 e Supertest;
+- React, Vite, React Router, Tailwind CSS, TanStack Query, React Hook Form, Zod, Lucide e Playwright no frontend.
 
 As versões são fixadas no `package.json` e no `package-lock.json` para tornar a instalação reproduzível. O Prisma 7 gera o client em `src/generated/prisma`; esse diretório não é versionado e é recriado automaticamente antes de `dev`, `build` e `test`.
 
@@ -38,6 +39,7 @@ backend/
 │   ├── config/
 │   ├── middlewares/
 │   ├── modules/
+│   │   ├── admin/
 │   │   ├── auth/
 │   │   ├── avisos/
 │   │   └── health/
@@ -53,7 +55,7 @@ backend/
 └── vitest.config.ts
 ```
 
-A justificativa completa e o diagrama estão em [docs/arquitetura/arquitetura-inicial.md](docs/arquitetura/arquitetura-inicial.md). Os contratos HTTP estão em [autenticação](docs/api/autenticacao.md), [consulta](docs/api/avisos-consulta.md), [gerenciamento](docs/api/avisos-gerenciamento.md) e [busca e filtros](docs/api/avisos-busca-filtros.md); a matriz de requisitos está em [docs/rastreabilidade/requisitos.md](docs/rastreabilidade/requisitos.md).
+A justificativa do backend está em [arquitetura inicial](docs/arquitetura/arquitetura-inicial.md); a do React está em [arquitetura do frontend](docs/arquitetura/frontend.md). Os contratos HTTP estão em [autenticação](docs/api/autenticacao.md), [consulta](docs/api/avisos-consulta.md), [gerenciamento](docs/api/avisos-gerenciamento.md) e [busca e filtros](docs/api/avisos-busca-filtros.md); a matriz está em [rastreabilidade](docs/rastreabilidade/requisitos.md).
 
 ## Pré-requisitos
 
@@ -90,6 +92,7 @@ Variáveis disponíveis:
 | `JWT_SECRET` | obrigatória; chave aleatória de 64 caracteres hexadecimais (32 bytes) para HS256 |
 | `JWT_EXPIRES_IN` | obrigatória; duração entre 60 segundos e 24 horas, por exemplo `1h` |
 | `SEED_USER_PASSWORD` | senha local transformada em hash bcrypt pelo seed |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | dados locais exigidos somente por `npm run admin:bootstrap` para criar o primeiro ADMIN; nunca versionar valores reais |
 
 Instale as dependências:
 
@@ -141,6 +144,62 @@ npm start
 
 A API usa `http://localhost:3333` com a configuração de exemplo.
 
+## Execução do frontend
+
+Com PostgreSQL, migration e seed preparados e a API em execução em `http://localhost:3333`, abra outro terminal na raiz do projeto:
+
+```powershell
+Set-Location frontend
+npm install
+npm run dev -- --host localhost
+```
+
+Abra `http://localhost:5173`. O Vite encaminha `/api` para o backend. Mantenha `CORS_ORIGIN` do backend com `http://localhost:5173` (valor do exemplo). Para outra origem ou implantação, configure `CORS_ORIGIN` e `VITE_API_BASE_URL` conforme o ambiente; o exemplo de variável do frontend está em `frontend/.env.example`.
+
+Use `aluno.demo@scau.local` ou `setor.demo@scau.local` com a senha local definida em `SEED_USER_PASSWORD` ao executar o seed. Estudantes também podem criar contas em `/cadastro`. SETOR publica, edita e arquiva avisos do próprio setor; ADMIN gerencia setores e contas em `/admin`, sem permissão de publicação. O JWT fica em `sessionStorage` durante a sessão da aba e é apagado no logout ou quando a API rejeita a sessão.
+
+## Cadastro e administração — Etapa 6.1
+
+Após configurar o PostgreSQL, aplique a nova migration aditiva e crie o administrador inicial sem editar o banco manualmente:
+
+```powershell
+Set-Location backend
+npm run prisma:migrate:deploy
+# Edite backend/.env local: ADMIN_NAME, ADMIN_EMAIL e ADMIN_PASSWORD forte.
+npm run admin:bootstrap
+```
+
+`ADMIN_PASSWORD` deve ter 12–72 bytes UTF-8 e conter maiúscula, minúscula, número e símbolo. O bootstrap não promove contas existentes nem redefine a senha de um ADMIN já criado; pode ser repetido com segurança. Se as três variáveis estiverem ausentes ou inválidas, o comando falha com orientação, sem criar conta. Não use a mesma senha para contas de demonstração. Para acessar, inicie API e frontend como acima, abra `/login` e use as credenciais configuradas localmente; o perfil ADMIN segue para `/admin`.
+
+| Método | Endpoint | Permissão e finalidade |
+|---|---|---|
+| POST | `/api/auth/register` | público; cria somente ALUNO |
+| POST | `/api/auth/change-password` | autenticado; troca senha e invalida tokens anteriores |
+| GET | `/api/admin/dashboard` | ADMIN; totais agregados |
+| GET/POST | `/api/admin/setores` | ADMIN; lista paginada e cadastro |
+| GET | `/api/admin/setores/options` | ADMIN; setores ativos para seleção |
+| GET/PATCH | `/api/admin/setores/:id` | ADMIN; consulta e edição |
+| PATCH | `/api/admin/setores/:id/status` | ADMIN; ativação/desativação |
+| POST | `/api/admin/responsaveis` | ADMIN; cria SETOR com senha temporária |
+| GET | `/api/admin/usuarios` e `/api/admin/usuarios/:id` | ADMIN; lista, filtra e consulta |
+| PATCH | `/api/admin/usuarios/:id/status` | ADMIN; ativa/desativa ALUNO ou SETOR |
+| POST | `/api/admin/responsaveis/:id/reset-password` | ADMIN; redefine senha temporária de SETOR |
+
+Contas inativas e responsáveis de setores inativos não acessam endpoints protegidos. Senhas temporárias obrigam troca em `/alterar-senha`; depois é necessário novo login. Avisos históricos de setores inativos continuam consultáveis. Veja [cadastro](docs/api/cadastro.md), [administração](docs/api/administracao.md), [arquitetura](docs/arquitetura/administracao.md) e [testes](docs/testes/administracao.md).
+
+Com a API em execução, `npm run test:integration` percorre os novos endpoints e verifica o PostgreSQL real. `npm run test:migration:fresh` aplica ambas as migrations em um banco temporário isolado e o remove após a validação.
+
+Para verificar a interface:
+
+```powershell
+npm run lint
+npm test
+npm run build
+npm run test:e2e -- --workers=1
+```
+
+O teste E2E usa Chrome instalado localmente, API, seed e PostgreSQL. Consulte [testes do frontend](docs/testes/frontend.md), [qualidade da Etapa 6](docs/qualidade/etapa6.md) e [capturas reais](docs/evidencias/frontend/).
+
 ### Endpoints atuais
 
 | Método | Endpoint | Dependência do banco | Finalidade |
@@ -151,8 +210,8 @@ A API usa `http://localhost:3333` com a configuração de exemplo.
 | `GET` | `/api/auth/me` | sim | exige Bearer JWT e retorna usuário atual |
 | `GET` | `/api/avisos` | sim | exige Bearer JWT; lista, busca e filtra somente avisos publicados |
 | `GET` | `/api/avisos/:id` | sim | exige Bearer JWT e retorna detalhes de aviso publicado |
-| `GET` | `/api/categorias` | sim | lista categorias para ALUNO e SETOR autenticados |
-| `GET` | `/api/setores` | sim | lista setores públicos para ALUNO e SETOR autenticados |
+| `GET` | `/api/categorias` | sim | lista categorias para ALUNO, SETOR e ADMIN autenticados |
+| `GET` | `/api/setores` | sim | lista setores para ALUNO, SETOR e ADMIN autenticados |
 | `GET` | `/api/avisos/meu-setor` | sim | lista avisos publicados do setor autenticado, somente SETOR |
 | `POST` | `/api/avisos` | sim | publica aviso, somente SETOR com vínculo |
 | `PATCH` | `/api/avisos/:id` | sim | edita aviso publicado do próprio setor |
@@ -198,11 +257,11 @@ GET /api/auth/me HTTP/1.1
 Authorization: Bearer <accessToken>
 ```
 
-O servidor verifica assinatura, algoritmo, expiração e usuário atual no banco. Tokens de usuário removido ou com perfil alterado são rejeitados. As rotas de escrita usam `authorize('SETOR')` e verificam o vínculo institucional e o setor do aviso na persistência. Em produção, o tráfego deve usar HTTPS. O frontend deverá definir uma estratégia segura de sessão; esta etapa não prescreve armazenamento persistente do token no navegador.
+O servidor verifica assinatura, algoritmo, expiração, perfil, estado ativo e versão de sessão no banco. Responsáveis de setores inativos são bloqueados. As rotas de escrita de avisos usam `authorize('SETOR')` e verificam o vínculo institucional e o setor na persistência; rotas administrativas exigem ADMIN. Em produção, o tráfego deve usar HTTPS. O frontend guarda o token em `sessionStorage` e restaura a identidade por `/me`.
 
 ### Consulta de avisos — RF02 e RF03
 
-ALUNO e SETOR autenticados podem consultar avisos publicados. Inclua o token do login:
+ALUNO, SETOR e ADMIN autenticados podem consultar avisos publicados. Inclua o token do login:
 
 ```http
 GET /api/avisos?page=1&pageSize=20 HTTP/1.1
@@ -270,8 +329,8 @@ Na Etapa 5, a suíte chegou a 130 testes aprovados. Busca e filtros foram verifi
 
 ## Modelo de dados inicial
 
-- `Usuario`: credenciais, perfil `ALUNO` ou `SETOR`, matrícula opcional e vínculo opcional com setor;
-- `Setor`: unidade institucional que possui usuários autorizados e avisos;
+- `Usuario`: credenciais, perfil `ALUNO`, `SETOR` ou `ADMIN`, estado ativo, exigência de troca de senha, versão de sessão, matrícula opcional e vínculo opcional com setor;
+- `Setor`: unidade institucional ativa ou inativa que possui usuários autorizados e avisos;
 - `Categoria`: classificação reutilizável dos avisos;
 - `Aviso`: conteúdo, status, setor responsável, categoria, autor e data de publicação.
 
@@ -290,10 +349,11 @@ Concluído nesta etapa:
 - RF02 e RF03: listagem paginada e detalhes de avisos publicados, ambos protegidos por JWT.
 - RF05, RF06 e RF07: publicação, edição por setor e arquivamento lógico, com contratos para integração React.
 - RF08 e RF09: busca em título/conteúdo e filtros por setor, categoria e período, com combinações e total filtrado.
+- Etapa 6: interface React responsiva para RF01/02/03/05/06/07/08/09, integrada à API e validada no Chrome e PostgreSQL.
+- Etapa 6.1: cadastro público ALUNO, bootstrap ADMIN, painel, setores, responsáveis, contas e troca obrigatória de senha.
 
 Planejado, ainda não implementado:
 
 - RF04 e RF11: anexos e notificações;
-- integração do frontend React pela API HTTP sob `/api`.
 
-O cadastro público, recuperação de senha, revogação de token/logout e restauração de avisos arquivados não fazem parte desta etapa. A mudança do segredo JWT invalida todos os tokens anteriores. O modelo não possui tipo independente para filtro por tipo; busca parcial ainda não usa índice textual especializado. A confirmação visual U02, o formulário U03 e o feedback de busca U01/U05 cabem ao futuro frontend. Consulte os [cenários BDD de gestão](docs/testes/avisos-gerenciamento-bdd.md), [BDD de busca](docs/testes/avisos-busca-filtros-bdd.md) e [atributos de qualidade](docs/qualidade/etapa5.md).
+Recuperação pública de senha, envio de e-mail, criação de ADMIN pela interface e restauração de avisos arquivados não fazem parte desta etapa. Mudanças de senha, reset e desativação invalidam tokens pela versão de sessão; o logout descarta a sessão local. O modelo não possui tipo independente para filtro por tipo; busca parcial ainda não usa índice textual especializado. Consulte [qualidade da Etapa 6.1](docs/qualidade/etapa6.1.md).

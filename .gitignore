@@ -2,6 +2,13 @@ node_modules/
 backend/node_modules/
 backend/dist/
 backend/coverage/
+frontend/dist/
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 backend/src/generated/prisma/
 backend/.env
 backend/.env.*

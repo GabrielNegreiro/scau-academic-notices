@@ -1,5 +1,6 @@
-import { StatusAviso } from '../../generated/prisma/client.js';
+import { Prisma, StatusAviso } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/database/prisma.js';
+import { AppError } from '../../shared/errors/app-error.js';
 import { avisoDetailSelect } from './avisos.repository.js';
 import type { AvisoDetailRecord } from './avisos.types.js';
 
@@ -29,8 +30,18 @@ export interface AvisosManagementRepository {
   listCategories(): Promise<CategoryOption[]>;
   existsOwnedPublished(id: string, setorId: string): Promise<boolean>;
   createPublished(data: CreatePublishedData): Promise<AvisoDetailRecord>;
-  updatePublishedOwned(id: string, setorId: string, data: UpdatePublishedData): Promise<AvisoDetailRecord | null>;
-  archivePublishedOwned(id: string, setorId: string): Promise<boolean>;
+  updatePublishedOwned(id: string, setorId: string, data: UpdatePublishedData, actorId?: string): Promise<AvisoDetailRecord | null>;
+  archivePublishedOwned(id: string, setorId: string, actorId?: string): Promise<boolean>;
+}
+
+async function canWrite(transaction: Prisma.TransactionClient, setorId: string, actorId: string): Promise<boolean> {
+  const rows = await transaction.$queryRaw<{ id: string }[]>`
+    SELECT u.id FROM usuarios u JOIN setores s ON s.id = u.setor_id
+    WHERE u.id = ${actorId}::uuid AND s.id = ${setorId}::uuid
+      AND u.perfil = 'SETOR' AND u.ativo = true AND s.ativo = true
+      AND u.deve_alterar_senha = false
+    FOR UPDATE OF u, s`;
+  return rows.length === 1;
 }
 
 export class PrismaAvisosManagementRepository implements AvisosManagementRepository {
@@ -55,7 +66,11 @@ export class PrismaAvisosManagementRepository implements AvisosManagementReposit
   }
 
   createPublished({ titulo, conteudo, categoriaId, setorId, autorId, publishedAt }: CreatePublishedData): Promise<AvisoDetailRecord> {
-    return prisma.aviso.create({
+    return prisma.$transaction(async (tx) => {
+      if (!await canWrite(tx, setorId, autorId)) {
+        throw new AppError(403, 'FORBIDDEN', 'Conta ou setor indisponível para publicação');
+      }
+      return tx.aviso.create({
       data: {
         titulo,
         conteudo,
@@ -67,10 +82,12 @@ export class PrismaAvisosManagementRepository implements AvisosManagementReposit
       },
       select: avisoDetailSelect,
     });
+    });
   }
 
-  updatePublishedOwned(id: string, setorId: string, data: UpdatePublishedData): Promise<AvisoDetailRecord | null> {
+  updatePublishedOwned(id: string, setorId: string, data: UpdatePublishedData, actorId?: string): Promise<AvisoDetailRecord | null> {
     return prisma.$transaction(async (transaction) => {
+      if (!actorId || !await canWrite(transaction, setorId, actorId)) return null;
       const result = await transaction.aviso.updateMany({
         where: { id, setorId, status: StatusAviso.PUBLICADO },
         data: {
@@ -85,11 +102,14 @@ export class PrismaAvisosManagementRepository implements AvisosManagementReposit
     });
   }
 
-  async archivePublishedOwned(id: string, setorId: string): Promise<boolean> {
-    const result = await prisma.aviso.updateMany({
+  async archivePublishedOwned(id: string, setorId: string, actorId?: string): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+    if (!actorId || !await canWrite(tx, setorId, actorId)) return false;
+    const result = await tx.aviso.updateMany({
       where: { id, setorId, status: StatusAviso.PUBLICADO },
       data: { status: StatusAviso.ARQUIVADO },
     });
     return result.count === 1;
+    });
   }
 }

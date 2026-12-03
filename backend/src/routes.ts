@@ -7,6 +7,7 @@ import { PrismaAvisosRepository, type AvisosRepository } from './modules/avisos/
 import { PrismaAvisosManagementRepository, type AvisosManagementRepository } from './modules/avisos/avisos.management.repository.js';
 import { PrismaSetoresRepository, type SetoresRepository } from './modules/avisos/avisos.setores.repository.js';
 import { JwtTokenService } from './shared/auth/jwt-token.js';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
 
 export function createApiRouter(
   authRepository: AuthRepository = new PrismaAuthRepository(),
@@ -18,6 +19,7 @@ export function createApiRouter(
   const tokens = new JwtTokenService();
   router.use('/health', healthRouter);
   router.use('/auth', createAuthRouter(authRepository, tokens));
+  router.use('/admin', createAdminRouter(authRepository, tokens));
   router.use('/avisos', createAvisosRouter(authRepository, tokens, avisosRepository, managementRepository));
   router.use('/categorias', createCategoriasRouter(authRepository, tokens, managementRepository));
   router.use('/setores', createSetoresRouter(authRepository, tokens, setoresRepository));

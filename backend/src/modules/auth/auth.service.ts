@@ -20,13 +20,15 @@ export class AuthService {
     const user = await this.repository.findByEmail(email);
     const passwordMatches = user ? await compare(senha, user.senhaHash) : false;
 
-    if (!user || !passwordMatches || (user.perfil === 'SETOR' && !user.setorId)) {
+    if (!user || !passwordMatches || user.ativo === false ||
+      (user.perfil === 'SETOR' && (!user.setorId || user.setorAtivo === false))) {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'E-mail ou senha inválidos.');
     }
 
-    const { senhaHash: _senhaHash, ...usuario } = user;
+    const { senhaHash: _senhaHash, ativo: _ativo, setorAtivo: _setorAtivo,
+      versaoSessao: _versaoSessao, ...usuario } = user;
     return {
-      accessToken: await this.tokens.sign(usuario),
+      accessToken: await this.tokens.sign(user),
       tokenType: 'Bearer',
       expiresIn: tokenExpiresInSeconds,
       usuario,

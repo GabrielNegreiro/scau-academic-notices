@@ -6,6 +6,7 @@ export interface PublicUser {
   email: string;
   perfil: PerfilUsuario;
   setorId: string | null;
+  deveAlterarSenha?: boolean;
 }
 
 declare global {

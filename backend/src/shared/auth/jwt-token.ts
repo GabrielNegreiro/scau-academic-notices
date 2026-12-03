@@ -9,6 +9,7 @@ const secret = Uint8Array.from(Buffer.from(env.JWT_SECRET, 'hex'));
 const tokenClaimsSchema = z.object({
   sub: z.uuid(),
   perfil: z.enum(PerfilUsuario),
+  versaoSessao: z.number().int().nonnegative().default(0),
   iat: z.number().int(),
   exp: z.number().int(),
 });
@@ -19,8 +20,8 @@ export const tokenExpiresInSeconds = (() => {
 })();
 
 export class JwtTokenService {
-  async sign(user: PublicUser): Promise<string> {
-    return new SignJWT({ perfil: user.perfil })
+  async sign(user: PublicUser & { versaoSessao?: number }): Promise<string> {
+    return new SignJWT({ perfil: user.perfil, versaoSessao: user.versaoSessao ?? 0 })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setSubject(user.id)
       .setIssuedAt()
@@ -28,12 +29,12 @@ export class JwtTokenService {
       .sign(secret);
   }
 
-  async verify(token: string): Promise<{ sub: string; perfil: PerfilUsuario }> {
+  async verify(token: string): Promise<{ sub: string; perfil: PerfilUsuario; versaoSessao: number }> {
     try {
       const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
       const claims = tokenClaimsSchema.parse(payload);
       if (claims.exp <= claims.iat) throw new Error('Intervalo temporal inválido');
-      return { sub: claims.sub, perfil: claims.perfil };
+      return { sub: claims.sub, perfil: claims.perfil, versaoSessao: claims.versaoSessao };
     } catch {
       throw new AppError(401, 'INVALID_TOKEN', 'Token inválido ou expirado');
     }

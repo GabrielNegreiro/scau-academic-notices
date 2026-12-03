@@ -1,6 +1,6 @@
 # API de autenticação — RF01
 
-Base: `/api/auth`. As respostas são JSON. O módulo usa `jose` para JWT HS256 e `bcryptjs` para verificar os hashes criados pelo seed. O token contém `sub` (UUID), `perfil` (`ALUNO` ou `SETOR`), `iat` e `exp`; não contém senha, hash, e-mail ou setor. A duração é configurada por `JWT_EXPIRES_IN` (padrão do exemplo: `1h`, retornado como `expiresIn: 3600`).
+Base: `/api/auth`. As respostas são JSON. O módulo usa `jose` para JWT HS256 e `bcryptjs` para verificar hashes. O token contém `sub` (UUID), `perfil` (`ALUNO`, `SETOR` ou `ADMIN`), `versaoSessao`, `iat` e `exp`; não contém senha, hash, e-mail ou setor. A duração é configurada por `JWT_EXPIRES_IN` (padrão do exemplo: `1h`, retornado como `expiresIn: 3600`).
 
 ## POST /api/auth/login
 
@@ -88,4 +88,8 @@ Para RF05–RF07, o service de avisos verifica o setor autenticado; PATCH e DELE
 
 ## Integração com React
 
-O frontend pode distinguir os perfis pela propriedade `usuario.perfil` do login ou de `/me`. Requisições protegidas devem enviar o cabeçalho Bearer. Em implantação, use HTTPS. A estratégia de armazenamento de token no navegador ainda precisa ser definida; evite presumir que `localStorage` é um local seguro. Não há revogação server-side de JWT nem endpoint de logout nesta etapa; tokens expiram conforme a configuração.
+O frontend distingue os perfis por `usuario.perfil` do login ou de `/me` e envia Bearer nas requisições protegidas. O JWT fica em `sessionStorage` na sessão da aba. Em implantação, use HTTPS e proteção contra XSS. Não há endpoint de logout no servidor; o frontend limpa a sessão local. Mudanças de senha, reset e desativação invalidam tokens pela versão de sessão persistida.
+
+## Extensão da Etapa 6.1
+
+Além de ALUNO e SETOR, `POST /api/auth/login` aceita ADMIN criado pelo bootstrap controlado. A resposta pública do usuário inclui `deveAlterarSenha`; `/api/auth/me` também reflete esse estado. Contas inativas e responsáveis de setores inativos recebem 401 genérico no login e perdem acesso com tokens anteriores. O JWT inclui `versaoSessao`, conferida com o banco a cada requisição; alterações de senha, reset e desativação invalidam tokens antigos. Cadastro público e troca de senha estão em [cadastro](cadastro.md); rotas administrativas em [administração](administracao.md).

@@ -120,7 +120,7 @@ O middleware `authenticate` exige Bearer, verifica assinatura e expiração com 
 
 ## Etapa 3 — consulta de avisos e atributos de qualidade
 
-`avisos.routes.ts` protege `/api/avisos` e `/api/avisos/:id` com o middleware `authenticate` existente. Um único `JwtTokenService` é compartilhado entre os módulos auth e avisos. `AvisosController` valida query e UUID com Zod; `AvisosService` escolhe exclusivamente `PUBLICADO`, monta o resumo e traduz datas; `PrismaAvisosRepository` faz as consultas, seleciona campos públicos e aplica paginação no PostgreSQL. `createApp(authRepository?, avisosRepository?)` preserva a injeção de auth e permite simular avisos nos testes. O schema e as migrations não foram modificados.
+`avisos.routes.ts` protege `/api/avisos` e `/api/avisos/:id` com o middleware `authenticate` existente. Um único `JwtTokenService` é compartilhado entre os módulos auth e avisos. `AvisosController` valida query e UUID com Zod; `AvisosService` escolhe exclusivamente `PUBLICADO`, monta o resumo e traduz datas; `PrismaAvisosRepository` faz as consultas, seleciona campos públicos e aplica paginação no PostgreSQL. `createApp` preserva a injeção de repositories, agora incluindo os de gestão e setores. O schema e as migrations não foram modificados.
 
 ### Segurança
 
@@ -193,4 +193,10 @@ sequenceDiagram
     S-->>C: representação RF03
     C-->>Setor: 201 + Location
 ```
+
+## Etapa 5 — busca e filtragem
+
+`AvisosController.list` valida a query com Zod; `AvisosService.listSearch` transforma os critérios em filtros tipados e converte dias de `America/Fortaleza` em limites UTC. `PrismaAvisosRepository.list` mantém `status = PUBLICADO`, combina termo em título/conteúdo por OR e aplica setor, categoria e período por AND. A mesma condição `where` é usada por `count` e `findMany` na transação `RepeatableRead`, com `skip`, `take`, ordenação anterior e projeção pública. O termo é escapado para que `%`, `_` e `\` sejam literais no `ILIKE` parametrizado pelo Prisma. `/meu-setor` usa o caminho anterior com filtro obrigatório do setor autenticado. `GET /api/setores` acrescenta controller, service e repository pequenos no mesmo módulo para alimentar o seletor React sem expor usuários vinculados.
+
+O schema e as migrations permanecem iguais. Os índices `(status, dataPublicacao)`, `(setorId, status)` e `categoriaId` já existiam; buscas por substring podem exigir índice trigram no futuro se medições justificarem. Não foram feitas medições de latência ou capacidade. Contrato, BDD e avaliação de qualidade da etapa estão em `docs/api/avisos-busca-filtros.md`, `docs/testes/avisos-busca-filtros-bdd.md` e `docs/qualidade/etapa5.md`.
 

@@ -1,6 +1,6 @@
 # Rastreabilidade inicial dos requisitos
 
-Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na Etapa 3 e RF05/RF06/RF07 na Etapa 4. RF04, RF08, RF09 e RF11 permanecem planejados.
+Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na Etapa 3, RF05/RF06/RF07 na Etapa 4 e RF08/RF09 na Etapa 5. RF04 e RF11 permanecem planejados.
 
 | Requisito | Módulo planejado | Infraestrutura configurada | Modelo de dados preparado | Funcionalidade implementada | Estado |
 |---|---|---|---|---|---|
@@ -11,8 +11,8 @@ Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na
 | RF05 — Publicação de avisos | `avisos` | JWT, SETOR, Zod, validação de categoria e erros padronizados | `Aviso`, status, setor, categoria, autor e publicação | `POST /api/avisos` cria `PUBLICADO` com autor, setor e data do servidor; 201 e Location; testes e PostgreSQL real | Implementado |
 | RF06 — Edição de avisos | `avisos` | autorização por setor e corpo parcial estrito | `atualizadoEm` e relações existentes | `PATCH /api/avisos/:id` atualiza somente campos permitidos com condição de setor/status e preserva autor/data; testes e PostgreSQL real | Implementado |
 | RF07 — Exclusão de avisos | `avisos` | autorização por setor e 404 uniforme | `ARQUIVADO` e FKs preservam histórico | `DELETE /api/avisos/:id` arquiva condicionalmente, retorna 204; registro persiste e sai de RF02/RF03; testes e PostgreSQL real | Implementado |
-| RF08 — Busca de avisos | `avisos` | PostgreSQL e repository suportam consulta especializada | título e conteúdo persistidos; índice textual ainda não definido | nenhuma busca | Planejado |
-| RF09 — Filtros de avisos | `avisos` | query validation futura com Zod | índices por status, data, setor e categoria | nenhum filtro HTTP | Planejado |
+| RF08 — Busca de avisos | `avisos` | JWT, Zod, termo literal até 150 caracteres, Prisma `contains` insensível a caixa | título e conteúdo persistidos; índice textual ainda não definido | `GET /api/avisos?q=...`, busca parcial em título ou conteúdo, testes e PostgreSQL real | Implementado |
+| RF09 — Filtros de avisos | `avisos` | Zod valida UUIDs, datas e paginação; datas locais de Fortaleza | `Aviso`, `Setor`, `Categoria`; índices por status/data, setor/status e categoria | `GET /api/avisos` com setor, categoria e período combináveis; `GET /api/setores` auxiliar; testes e PostgreSQL real | Implementado (setor, categoria e período) |
 | RF11 — Notificações | `notificacoes` | arquitetura aceita módulo e serviço futuros | entidade `Notificacao` deliberadamente adiada | nenhuma notificação | Planejado |
 
 ## Artefatos da Etapa 1
@@ -58,6 +58,15 @@ Esta matriz distingue a infraestrutura da Etapa 1, RF01 na Etapa 2, RF02/RF03 na
 
 `GET /api/categorias` usa `listCategories` para o seletor; `GET /api/avisos/meu-setor` reutiliza `AvisosController`, `AvisosService` e `PrismaAvisosRepository` com filtro obrigatório do setor autenticado. Os cenários comportamentais estão em `docs/testes/avisos-gerenciamento-bdd.md`; os cinco atributos em `docs/qualidade/etapa4.md`.
 
+## Artefatos da Etapa 5 — RF08 e RF09
+
+| Requisito | Camadas e modelo | Validação e teste | Documentação |
+|---|---|---|---|
+| RF08 | `GET /api/avisos` → `AvisosController.list` → `AvisosService.listSearch` → `PrismaAvisosRepository.list`; `Aviso.titulo` ou `Aviso.conteudo` | `searchQuerySchema` valida/normaliza `q`; `escapeLike` protege `%`, `_` e `\`; `backend/tests/avisos-search.test.ts` e fluxo real PostgreSQL | `docs/api/avisos-busca-filtros.md` e BDD |
+| RF09 | mesmas camadas e `Aviso.setorId`, `Aviso.categoriaId`, `Aviso.dataPublicacao`; relações `Setor` e `Categoria` | UUIDs, datas e intervalo validados; limites de Fortaleza em UTC; `where` único para contagem e página; testes e fluxo real | contrato de API, BDD e `docs/qualidade/etapa5.md` |
+
+`GET /api/setores` usa `SetoresController` → `SetoresService` → `PrismaSetoresRepository`, com autenticação e seleção pública. RF08/RF09 pertencem ao agrupamento **Busca e Organização** da metodologia SFCAD. O modelo não possui atributo de tipo independente de categoria/status; esse critério específico fica como extensão futura de RF09.
+
 ## Relação com a modelagem e próximas etapas
 
-O diagrama de classes conceitual corresponde no banco a `Usuario.perfil` para ALUNO/SETOR, `Setor` como entidade institucional independente e `Aviso` com referências separadas a setor e autor; não foi criada uma hierarquia de tabelas. Os componentes de gestão seguem o monólito modular e as camadas descritas em `docs/arquitetura/arquitetura-inicial.md`, que agora contém diagramas de classes e sequência da implementação. Os diagramas conceituais anteriores não constam como arquivos versionados neste repositório. A sequência anterior de publicação previa geração de notificações depois de criar o aviso; essa etapa da sequência **não foi implementada**, pois RF11 permanece planejado. RF04, RF08 e RF09 também permanecem planejados. A confirmação visual U02 e o formulário visual U03 dependem do frontend.
+O diagrama de classes conceitual corresponde no banco a `Usuario.perfil` para ALUNO/SETOR, `Setor` como entidade institucional independente e `Aviso` com referências separadas a setor e autor; não foi criada uma hierarquia de tabelas. Os componentes de gestão e busca seguem o monólito modular e as camadas descritas em `docs/arquitetura/arquitetura-inicial.md`, que contém diagramas de classes e sequência da implementação. Os diagramas conceituais anteriores não constam como arquivos versionados neste repositório. A sequência anterior de publicação previa geração de notificações depois de criar o aviso; essa etapa da sequência **não foi implementada**, pois RF11 permanece planejado. RF04 também permanece planejado. A confirmação visual U02, o formulário visual U03 e o feedback U01/U05 dependem do frontend.

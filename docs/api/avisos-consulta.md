@@ -1,17 +1,17 @@
 # Consulta de avisos — RF02 e RF03
 
-Base da API: `/api`. Os endpoints abaixo exigem o token da autenticação RF01 no cabeçalho `Authorization: Bearer <accessToken>`. Tanto `ALUNO` quanto `SETOR` podem consultar avisos publicados. O gerenciamento implementado na Etapa 4 está em [avisos-gerenciamento.md](avisos-gerenciamento.md).
+Base da API: `/api`. Os endpoints abaixo exigem o token da autenticação RF01 no cabeçalho `Authorization: Bearer <accessToken>`. Tanto `ALUNO` quanto `SETOR` podem consultar avisos publicados. O gerenciamento da Etapa 4 está em [avisos-gerenciamento.md](avisos-gerenciamento.md); os parâmetros de busca e filtragem da Etapa 5 estão em [avisos-busca-filtros.md](avisos-busca-filtros.md).
 
 ## GET /api/avisos — RF02
 
-Lista somente avisos com `status = PUBLICADO`.
+Lista somente avisos com `status = PUBLICADO`. A consulta sem parâmetros preserva o contrato original; `q`, `setorId`, `categoriaId`, `dataInicio` e `dataFim` são opcionais e estão descritos no contrato de busca e filtros.
 
 | Query parameter | Padrão | Regra |
 |---|---:|---|
 | `page` | `1` | inteiro positivo; o deslocamento deve caber no limite de paginação do PostgreSQL |
 | `pageSize` | `20` | inteiro entre 1 e 100 |
 
-Valores inválidos, parâmetros duplicados e parâmetros desconhecidos retornam 400. A ordenação é `dataPublicacao` decrescente, com datas nulas ao final; empates são resolvidos por `id` crescente. O banco aplica `skip` e `take` antes de enviar os registros. `total` conta apenas avisos publicados; `totalPages` é `ceil(total / pageSize)` e vale `0` quando não há resultados. Uma página além do fim retorna `data: []`, preservando o total e a página solicitada.
+Valores inválidos, parâmetros duplicados e parâmetros desconhecidos retornam 400. A ordenação é `dataPublicacao` decrescente, com datas nulas ao final; empates são resolvidos por `id` crescente. O banco aplica `skip` e `take` antes de enviar os registros. `total` conta apenas avisos publicados que correspondem aos critérios informados; `totalPages` é `ceil(total / pageSize)` e vale `0` quando não há resultados. Uma página além do fim retorna `data: []`, preservando o total e a página solicitada.
 
 Cada item contém `id`, `titulo`, `resumo`, `status`, `dataPublicacao`, `setor` (`id`, `nome`, `sigla`) e `categoria` (`id`, `nome`). O resumo é derivado do conteúdo real: espaços consecutivos viram um espaço, bordas são removidas, os primeiros 160 caracteres Unicode são mantidos e `…` é acrescentado quando há truncamento. O conteúdo persistido não é alterado.
 

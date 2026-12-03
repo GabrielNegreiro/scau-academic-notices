@@ -2,6 +2,8 @@ import { StatusAviso } from '../../generated/prisma/client.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import type { AvisosRepository } from './avisos.repository.js';
 import type { AvisoDetailRecord } from './avisos.types.js';
+import { searchFilters, type SearchFilters } from './avisos.search.js';
+import type { SearchQuery } from './avisos.schema.js';
 
 const RESUMO_LENGTH = 160;
 const MAX_SKIP = 2_147_483_647;
@@ -19,7 +21,7 @@ function isoDate(value: Date | null): string | null {
 export class AvisosService {
   constructor(private readonly repository: AvisosRepository) {}
 
-  async list(page: number, pageSize: number, setorId?: string) {
+  async list(page: number, pageSize: number, setorId?: string, filters?: SearchFilters) {
     const skip = (page - 1) * pageSize;
     if (!Number.isSafeInteger(skip) || skip > MAX_SKIP) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Página fora do intervalo permitido');
@@ -30,6 +32,7 @@ export class AvisosService {
       skip,
       take: pageSize,
       ...(setorId ? { setorId } : {}),
+      ...(filters && Object.keys(filters).length ? { filters } : {}),
     });
 
     return {
@@ -56,6 +59,10 @@ export class AvisosService {
         totalPages: Math.ceil(total / pageSize),
       },
     };
+  }
+
+  listSearch(query: SearchQuery) {
+    return this.list(query.page ?? 1, query.pageSize ?? 20, undefined, searchFilters(query));
   }
 
   async findPublishedById(id: string) {

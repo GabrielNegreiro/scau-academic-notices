@@ -2,7 +2,7 @@
 
 O SCAU é uma plataforma web acadêmica para centralizar comunicados oficiais de setores universitários. O projeto busca reduzir a dispersão de avisos em canais diferentes e oferecer aos estudantes uma fonte organizada e confiável de informações.
 
-Esta branch contém a infraestrutura da Etapa 1, **RF01 (Etapa 2)**, **RF02/RF03 (Etapa 3)** e **RF05/RF06/RF07 (Etapa 4)**: autenticação, consulta e gerenciamento institucional de avisos publicados.
+Esta branch contém a infraestrutura da Etapa 1, **RF01 (Etapa 2)**, **RF02/RF03 (Etapa 3)**, **RF05/RF06/RF07 (Etapa 4)** e **RF08/RF09 (Etapa 5)**: autenticação, consulta, gerenciamento, busca e filtragem de avisos publicados.
 
 ## Objetivo
 
@@ -10,7 +10,7 @@ Oferecer uma API modular que permita, nas próximas etapas:
 
 - estudantes consultarem e encontrarem avisos;
 - setores autorizados publicarem e gerenciarem seus comunicados;
-- anexos, filtros, busca e notificações serem adicionados sem reorganizar toda a aplicação.
+- anexos e notificações serem adicionados sem reorganizar toda a aplicação.
 
 ## Tecnologias
 
@@ -53,7 +53,7 @@ backend/
 └── vitest.config.ts
 ```
 
-A justificativa completa e o diagrama estão em [docs/arquitetura/arquitetura-inicial.md](docs/arquitetura/arquitetura-inicial.md). Os contratos HTTP estão em [autenticação](docs/api/autenticacao.md), [consulta](docs/api/avisos-consulta.md) e [gerenciamento](docs/api/avisos-gerenciamento.md); a matriz de requisitos está em [docs/rastreabilidade/requisitos.md](docs/rastreabilidade/requisitos.md).
+A justificativa completa e o diagrama estão em [docs/arquitetura/arquitetura-inicial.md](docs/arquitetura/arquitetura-inicial.md). Os contratos HTTP estão em [autenticação](docs/api/autenticacao.md), [consulta](docs/api/avisos-consulta.md), [gerenciamento](docs/api/avisos-gerenciamento.md) e [busca e filtros](docs/api/avisos-busca-filtros.md); a matriz de requisitos está em [docs/rastreabilidade/requisitos.md](docs/rastreabilidade/requisitos.md).
 
 ## Pré-requisitos
 
@@ -149,9 +149,10 @@ A API usa `http://localhost:3333` com a configuração de exemplo.
 | `GET` | `/api/health/db` | sim | executa uma consulta real e retorna 503 se o banco falhar |
 | `POST` | `/api/auth/login` | sim | valida credenciais e emite JWT |
 | `GET` | `/api/auth/me` | sim | exige Bearer JWT e retorna usuário atual |
-| `GET` | `/api/avisos` | sim | exige Bearer JWT e lista somente avisos publicados |
+| `GET` | `/api/avisos` | sim | exige Bearer JWT; lista, busca e filtra somente avisos publicados |
 | `GET` | `/api/avisos/:id` | sim | exige Bearer JWT e retorna detalhes de aviso publicado |
 | `GET` | `/api/categorias` | sim | lista categorias para ALUNO e SETOR autenticados |
+| `GET` | `/api/setores` | sim | lista setores públicos para ALUNO e SETOR autenticados |
 | `GET` | `/api/avisos/meu-setor` | sim | lista avisos publicados do setor autenticado, somente SETOR |
 | `POST` | `/api/avisos` | sim | publica aviso, somente SETOR com vínculo |
 | `PATCH` | `/api/avisos/:id` | sim | edita aviso publicado do próprio setor |
@@ -217,6 +218,17 @@ Authorization: Bearer <accessToken>
 
 O detalhe retorna o conteúdo integral, as datas, setor, categoria e autor público. UUID inválido retorna 400; aviso inexistente, rascunho ou arquivado retorna o mesmo 404. Sem token válido, ambas as consultas retornam 401. Consulte [avisos-consulta.md](docs/api/avisos-consulta.md) para o contrato completo e exemplos JSON.
 
+### Busca e filtros — RF08 e RF09
+
+`GET /api/avisos` aceita `q` (até 150 caracteres), `setorId`, `categoriaId`, `dataInicio` e `dataFim`, combináveis com `page` e `pageSize`. A busca é parcial, sem distinção de maiúsculas e minúsculas, em título ou conteúdo. `%`, `_` e `\` são tratados literalmente; não há normalização de acentos. Datas `YYYY-MM-DD` usam o calendário de `America/Fortaleza`, com início inclusivo e fim exclusivo no dia seguinte. O total e a página consideram os mesmos filtros; sem resultados, a API retorna 200 e lista vazia.
+
+```http
+GET /api/avisos?q=monitoria&setorId=11111111-1111-4111-8111-111111111111&dataInicio=2026-11-01&dataFim=2026-11-30&page=1&pageSize=10 HTTP/1.1
+Authorization: Bearer <accessToken>
+```
+
+Use `GET /api/setores` e `GET /api/categorias` para preencher seletores sem IDs fixos. O contrato completo está em [avisos-busca-filtros.md](docs/api/avisos-busca-filtros.md). A listagem `/api/avisos/meu-setor` conserva sua paginação e restrição ao setor autenticado.
+
 ### Gerenciamento — RF05, RF06 e RF07
 
 ALUNO pode consultar avisos e categorias, mas recebe 403 nas operações de escrita. SETOR autenticado com vínculo institucional publica diretamente como `PUBLICADO`; o servidor define autor, setor e data. Título deve ter 5 a 200 caracteres, conteúdo 10 a 10000 e a categoria deve existir. Campos extras ou protegidos são rejeitados.
@@ -250,8 +262,11 @@ Os testes não precisam de servidor HTTP manual nem de PostgreSQL: os módulos d
 7. listagem publicada para ALUNO e SETOR, paginação, ordenação, lista vazia e parâmetros inválidos;
 8. detalhe, UUID inválido, 404 para indisponíveis, tokens inválidos e proteção de dados.
 9. publicação, edição, arquivamento, autorização por setor, campos protegidos, categorias e endpoints auxiliares.
+10. busca literal, filtros por setor/categoria/período, combinações, contagem filtrada, autenticação e endpoint de setores.
 
 Na validação da Etapa 1, 3 testes passaram, a migration foi aplicada e o seed foi executado duas vezes com sucesso. Na Etapa 2, a suíte chegou a 24 cenários aprovados. Na Etapa 3, 53 testes passaram. Na Etapa 4, a suíte chegou a 98 testes aprovados; publicação, edição, impedimento entre setores e arquivamento foram exercitados no PostgreSQL real com fixtures temporárias removidas ao final.
+
+Na Etapa 5, a suíte chegou a 130 testes aprovados. Busca e filtros foram verificados no PostgreSQL real, incluindo caracteres especiais, dias locais, paginação e efeitos de publicação, edição e arquivamento; as fixtures temporárias foram removidas.
 
 ## Modelo de dados inicial
 
@@ -274,10 +289,11 @@ Concluído nesta etapa:
 - RF01: login com bcrypt, JWT, `/me` e middlewares reutilizáveis de autenticação/autorização.
 - RF02 e RF03: listagem paginada e detalhes de avisos publicados, ambos protegidos por JWT.
 - RF05, RF06 e RF07: publicação, edição por setor e arquivamento lógico, com contratos para integração React.
+- RF08 e RF09: busca em título/conteúdo e filtros por setor, categoria e período, com combinações e total filtrado.
 
 Planejado, ainda não implementado:
 
-- RF04, RF08, RF09 e RF11: anexos, busca, filtros e notificações;
+- RF04 e RF11: anexos e notificações;
 - integração do frontend React pela API HTTP sob `/api`.
 
-O cadastro público, recuperação de senha, revogação de token/logout e restauração de avisos arquivados não fazem parte desta etapa. A mudança do segredo JWT invalida todos os tokens anteriores. Busca e filtros gerais ainda não estão disponíveis; `page` e `pageSize` pertencem à paginação. A confirmação visual antes de excluir (U02) e a preservação visual do formulário inválido (U03) cabem ao futuro frontend. Consulte [cenários BDD](docs/testes/avisos-gerenciamento-bdd.md) e [atributos de qualidade](docs/qualidade/etapa4.md).
+O cadastro público, recuperação de senha, revogação de token/logout e restauração de avisos arquivados não fazem parte desta etapa. A mudança do segredo JWT invalida todos os tokens anteriores. O modelo não possui tipo independente para filtro por tipo; busca parcial ainda não usa índice textual especializado. A confirmação visual U02, o formulário U03 e o feedback de busca U01/U05 cabem ao futuro frontend. Consulte os [cenários BDD de gestão](docs/testes/avisos-gerenciamento-bdd.md), [BDD de busca](docs/testes/avisos-busca-filtros-bdd.md) e [atributos de qualidade](docs/qualidade/etapa5.md).

@@ -9,6 +9,9 @@ import { AvisosService } from './avisos.service.js';
 import { AvisosManagementController } from './avisos.management.controller.js';
 import type { AvisosManagementRepository } from './avisos.management.repository.js';
 import { AvisosManagementService } from './avisos.management.service.js';
+import { SetoresController } from './avisos.setores.controller.js';
+import type { SetoresRepository } from './avisos.setores.repository.js';
+import { SetoresService } from './avisos.setores.service.js';
 
 export function createAvisosRouter(
   authRepository: AuthRepository,
@@ -40,5 +43,17 @@ export function createCategoriasRouter(
   const router = Router();
   router.use(authenticate(authRepository, tokens));
   router.get('/', controller.categories);
+  return router;
+}
+
+export function createSetoresRouter(
+  authRepository: AuthRepository,
+  tokens: JwtTokenService,
+  setoresRepository: SetoresRepository,
+): Router {
+  const controller = new SetoresController(new SetoresService(setoresRepository));
+  const router = Router();
+  router.use(authenticate(authRepository, tokens));
+  router.get('/', controller.list);
   return router;
 }

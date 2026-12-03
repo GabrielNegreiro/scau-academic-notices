@@ -10,6 +10,29 @@ export const listQuerySchema = z.strictObject({
   pageSize: positiveInteger.pipe(z.number().max(100)).optional(),
 });
 
+const calendarDate = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe uma data no formato YYYY-MM-DD')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return value.slice(0, 4) !== '0000' && !Number.isNaN(date.getTime())
+      && date.toISOString().slice(0, 10) === value;
+  }, 'Informe uma data existente');
+
+export const searchQuerySchema = z.strictObject({
+  ...listQuerySchema.shape,
+  q: z.string().trim().max(150, 'A busca deve ter no máximo 150 caracteres')
+    .transform((value) => value || undefined).optional(),
+  setorId: z.uuid('Informe um setor válido').optional(),
+  categoriaId: z.uuid('Informe uma categoria válida').optional(),
+  dataInicio: calendarDate.optional(),
+  dataFim: calendarDate.optional(),
+}).refine(
+  (value) => !value.dataInicio || !value.dataFim || value.dataInicio <= value.dataFim,
+  { path: ['dataFim'], message: 'A data final deve ser igual ou posterior à data inicial' },
+);
+
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
 export const avisoIdSchema = z.uuid();
 
 const tituloSchema = z.string().trim()

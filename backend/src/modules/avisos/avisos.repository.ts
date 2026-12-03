@@ -1,6 +1,7 @@
 import { Prisma, StatusAviso } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/database/prisma.js';
 import type { AvisoDetailRecord, AvisoListRecord } from './avisos.types.js';
+import { escapeLike, type SearchFilters } from './avisos.search.js';
 
 export interface AvisosRepository {
   list(options: {
@@ -8,6 +9,7 @@ export interface AvisosRepository {
     skip: number;
     take: number;
     setorId?: string;
+    filters?: SearchFilters;
   }): Promise<{ data: AvisoListRecord[]; total: number }>;
   findById(id: string, status: StatusAviso): Promise<AvisoDetailRecord | null>;
 }
@@ -30,13 +32,27 @@ export const avisoDetailSelect = {
 } as const;
 
 export class PrismaAvisosRepository implements AvisosRepository {
-  async list({ status, skip, take, setorId }: {
+  async list({ status, skip, take, setorId, filters }: {
     status: StatusAviso;
     skip: number;
     take: number;
     setorId?: string;
+    filters?: SearchFilters;
   }): Promise<{ data: AvisoListRecord[]; total: number }> {
-    const where = { status, ...(setorId ? { setorId } : {}) };
+    const term = filters?.q ? escapeLike(filters.q) : undefined;
+    const where = {
+      status,
+      ...(setorId ? { setorId } : filters?.setorId ? { setorId: filters.setorId } : {}),
+      ...(filters?.categoriaId ? { categoriaId: filters.categoriaId } : {}),
+      ...(term ? { OR: [
+        { titulo: { contains: term, mode: 'insensitive' as const } },
+        { conteudo: { contains: term, mode: 'insensitive' as const } },
+      ] } : {}),
+      ...(filters?.publishedFrom || filters?.publishedBefore ? { dataPublicacao: {
+        ...(filters.publishedFrom ? { gte: filters.publishedFrom } : {}),
+        ...(filters.publishedBefore ? { lt: filters.publishedBefore } : {}),
+      } } : {}),
+    };
     const [total, data] = await prisma.$transaction([
       prisma.aviso.count({ where }),
       prisma.aviso.findMany({

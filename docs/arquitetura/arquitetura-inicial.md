@@ -108,13 +108,13 @@ Essas limitações são aceitáveis no escopo acadêmico atual. Se volume, equip
 
 ## Integração futura com React
 
-O frontend consumirá JSON por `/api`. `CORS_ORIGIN` permite cadastrar a origem do servidor React local e, em produção, a origem publicada. O módulo `auth` oferece login e `/me`; o módulo `avisos` oferece listagem e detalhes autenticados para ALUNO e SETOR. O gerenciamento futuro exigirá autorização do setor responsável. A UI não acessará Prisma ou PostgreSQL diretamente.
+O frontend consumirá JSON por `/api`. `CORS_ORIGIN` permite cadastrar a origem do servidor React local e, em produção, a origem publicada. O módulo `auth` oferece login e `/me`; o módulo `avisos` oferece listagem e detalhes autenticados para ALUNO e SETOR, além de publicação, edição e arquivamento para SETOR autorizado. A UI não acessará Prisma ou PostgreSQL diretamente.
 
 ## Etapa 2 — autenticação e autorização
 
 `auth.routes.ts` associa `/login` e `/me` aos controllers. `AuthController` valida a entrada com Zod e constrói a resposta HTTP. `AuthService` consulta o `AuthRepository`, compara a senha com bcrypt e pede ao `JwtTokenService` a assinatura HS256. O repository Prisma seleciona apenas os campos necessários; `/me` seleciona exclusivamente dados públicos. A aplicação aceita um `AuthRepository` injetado, permitindo testes com dados em memória sem tocar na base de desenvolvimento.
 
-O middleware `authenticate` exige Bearer, verifica assinatura e expiração com `jose`, valida `sub` e `perfil`, consulta o usuário atual e projeta explicitamente apenas os campos públicos em `request.authUser`. Mudança de perfil, remoção do usuário ou perda do vínculo institucional invalidam a requisição. `authorize(...perfis)` compara o perfil atual e retorna 403 quando não há permissão. O service de avisos deverá verificar futuramente que `request.authUser.setorId` coincide com o setor do aviso antes de uma alteração.
+O middleware `authenticate` exige Bearer, verifica assinatura e expiração com `jose`, valida `sub` e `perfil`, consulta o usuário atual e projeta explicitamente apenas os campos públicos em `request.authUser`. Mudança de perfil ou remoção do usuário invalida o token; perda do vínculo institucional de SETOR produz 403. `authorize(...perfis)` compara o perfil atual e retorna 403 quando não há permissão. O service de gestão de avisos verifica que `request.authUser.setorId` corresponde ao setor do aviso antes da edição e o repository repete essa condição na escrita.
 
 `JWT_SECRET` é obrigatório e precisa conter 32 bytes aleatórios em hexadecimal; `JWT_EXPIRES_IN` limita a duração entre 60 segundos e 24 horas. O algoritmo permitido na verificação é explicitamente `HS256`. Erros de login não revelam se um e-mail existe, e nenhuma resposta inclui `senhaHash`. A biblioteca `jose` foi escolhida por oferecer assinatura e verificação de JWT em ESM sem implementação criptográfica própria. O contrato HTTP completo está em `docs/api/autenticacao.md`.
 
@@ -132,5 +132,65 @@ Mecanismos implementados: `count`, `skip` e `take` no Prisma, limite de 100 regi
 
 ### Manutenibilidade
 
-Mecanismos implementados: rota, controller, service e repository separados; autenticação reutilizada; repositories injetáveis; testes sem dependência de banco descartável; contratos e requisitos rastreados em `docs/api/avisos-consulta.md` e `docs/rastreabilidade/requisitos.md`. As operações de publicação, edição e exclusão poderão usar o mesmo módulo e modelo, mas precisarão de regras próprias de autorização por setor e autoria.
+Mecanismos implementados: rota, controller, service e repository separados; autenticação reutilizada; repositories injetáveis; testes sem dependência de banco descartável; contratos e requisitos rastreados em `docs/api/avisos-consulta.md` e `docs/rastreabilidade/requisitos.md`. A Etapa 4 acrescentou operações de gestão no mesmo módulo e modelo, com regras de autorização por setor.
+
+## Etapa 4 — gestão de avisos
+
+`avisos.routes.ts` registra POST, PATCH e DELETE sob `/api/avisos` com autenticação e `authorize('SETOR')`. `AvisosManagementController` valida corpo e UUID com Zod e escolhe 201, 200 ou 204. `AvisosManagementService` exige vínculo institucional, verifica categoria e decide a autorização. `PrismaAvisosManagementRepository` executa as operações no PostgreSQL; PATCH e DELETE usam `updateMany` condicionado a ID, setor e status `PUBLICADO`. A projeção pública do detalhe RF03 é reutilizada, evitando dados privados nas respostas. A aplicação aceita um repository de gestão injetado para testes HTTP sem banco.
+
+`GET /api/categorias` fornece categorias existentes sem mutação. `GET /api/avisos/meu-setor` reutiliza a consulta paginada RF02 com filtro obrigatório do setor autenticado. O schema Prisma e as migrations não foram alterados. O arquivamento preserva o registro e o remove das consultas de publicados. A antiga sequência conceitual de publicação incluía notificações; esse passo ainda não existe porque RF11 permanece planejado. Os contratos, BDD e evidências dos cinco atributos de qualidade estão em `docs/api/avisos-gerenciamento.md`, `docs/testes/avisos-gerenciamento-bdd.md` e `docs/qualidade/etapa4.md`.
+
+### Correspondência com os diagramas de domínio e sequência
+
+O diagrama abaixo representa as relações físicas usadas por RF05–RF07. Na modelagem conceitual, ALUNO e SETOR eram especializações de usuário; no schema real são valores de `Usuario.perfil`. O diagrama conceitual anterior não está versionado neste repositório.
+
+```mermaid
+classDiagram
+    class Usuario {
+      UUID id
+      PerfilUsuario perfil
+      UUID setorId
+    }
+    class Setor {
+      UUID id
+      string nome
+    }
+    class Categoria {
+      UUID id
+      string nome
+    }
+    class Aviso {
+      UUID id
+      string titulo
+      string conteudo
+      StatusAviso status
+      DateTime dataPublicacao
+    }
+    Setor "1" --> "0..*" Usuario : vincula
+    Setor "1" --> "0..*" Aviso : responde
+    Usuario "1" --> "0..*" Aviso : autoria
+    Categoria "1" --> "0..*" Aviso : classifica
+```
+
+A sequência implementada para publicação termina após persistir e responder. O passo de gerar notificações, presente na sequência conceitual anterior, pertence a RF11 e não foi implementado.
+
+```mermaid
+sequenceDiagram
+    actor Setor
+    participant R as Rota + autenticação
+    participant C as ManagementController
+    participant S as ManagementService
+    participant P as ManagementRepository
+    participant DB as PostgreSQL
+    Setor->>R: POST /api/avisos + JWT
+    R->>C: identidade SETOR atual
+    C->>S: dados validados + identidade
+    S->>P: categoryExists(categoriaId)
+    P->>DB: SELECT categoria
+    S->>P: createPublished(autor, setor, data do servidor)
+    P->>DB: INSERT Aviso PUBLICADO
+    P-->>S: aviso público
+    S-->>C: representação RF03
+    C-->>Setor: 201 + Location
+```
 

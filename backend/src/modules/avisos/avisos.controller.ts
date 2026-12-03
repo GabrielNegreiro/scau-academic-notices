@@ -23,6 +23,19 @@ export class AvisosController {
     ));
   };
 
+  listOwn: RequestHandler = async (request, response) => {
+    const parsed = listQuerySchema.safeParse(request.query);
+    if (!parsed.success) throw validationError(parsed.error.issues);
+    const setorId = request.authUser?.setorId;
+    if (!setorId) throw new AppError(403, 'FORBIDDEN', 'Vínculo institucional não disponível');
+
+    response.status(200).json(await this.service.list(
+      parsed.data.page ?? 1,
+      parsed.data.pageSize ?? 20,
+      setorId,
+    ));
+  };
+
   detail: RequestHandler = async (request, response) => {
     const parsed = avisoIdSchema.safeParse(request.params.id);
     if (!parsed.success) {
